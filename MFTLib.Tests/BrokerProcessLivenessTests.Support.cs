@@ -92,6 +92,7 @@ public partial class BrokerProcessLivenessTests
         // The rest of a scan: ScanReady, the terminal ScanCompleted, then the host closing the channel.
         public async Task FinishAsync()
         {
+            await SendAsync(new LinkCapacityFrame(0));
             await SendAsync(new ScanReadyFrame(0));
             await SendAsync(new ScanCompletedFrame());
             await hostPipe.DisposeAsync().AsTask();

@@ -47,6 +47,20 @@ static class MftBlockRowWriter
     internal static BlockWriteResult Write(BlockWriter writer, IMftSliceSource source, MftScanOptions scanOptions,
         BlockWriteReporting? reporting, CancellationToken cancellationToken, IMftLinkRowSink? sink = null)
     {
+        return WriteRows(writer, source, scanOptions, reporting, rows =>
+        {
+            rows.Links.Preflight();
+            var windowSkipped = !writer.NameRegionsNeedGrowth ? reporting?.Window?.Restore(writer, rows.Links) ?? 0 : 0;
+            rows.Links.Finalize(sink ?? MftBlockLinkSink.Instance);
+            return Result(writer, rows.BaseWrite with { SkippedRecordCount = rows.BaseWrite.SkippedRecordCount + windowSkipped },
+                rows.Links);
+        }, cancellationToken);
+    }
+
+    /// <summary>Writes base rows and completes the retained links within the caller's ownership scope.</summary>
+    internal static BlockWriteResult WriteRows(BlockWriter writer, IMftSliceSource source, MftScanOptions scanOptions,
+        BlockWriteReporting? reporting, Func<MftBlockRowWrite, BlockWriteResult> finish, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
@@ -54,31 +68,32 @@ static class MftBlockRowWriter
         var operation = reporting?.Operation;
         var window = reporting?.Window;
         var state = new WriteState(block, scanOptions, source.Validation);
-        using var links = new MftLinkRowWriter(writer, sink ?? MftBlockLinkSink.Instance, state._dumpValidation,
-            window, operation, cancellationToken);
+        using var links = new MftLinkRowWriter(writer, state._dumpValidation, window, operation, cancellationToken);
+        var extensionSizesSeen = false;
         foreach (var slice in source.Slices())
         {
             var held = false;
-            bool stoppedForGrowth;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 operation?.Processing(WriteStep);
                 if (slice.ExtensionDataSizes is { } sizes)
                 {
-                    // Every entry is written: apply the sizes, so the links that follow copy complete rows.
+                    extensionSizesSeen = true;
                     ApplyExtensionDataSizes(writer, sizes);
-                    stoppedForGrowth = links.WriteHeld();
                 }
                 else if (slice.LinkCount > 0)
                 {
-                    held = links.Hold(slice);
-                    stoppedForGrowth = !held && links.Write(slice, fromExtension: true);
+                    links.Hold(slice, fromExtension: extensionSizesSeen);
+                    held = true;
                 }
                 else
                 {
                     using var access = block.TakeAccess();
-                    stoppedForGrowth = WriteSlice(writer, access, slice, state, window);
+                    if (WriteSlice(writer, access, slice, state, window))
+                    {
+                        return finish(new MftBlockRowWrite(BaseResult(writer, state, 0), links));
+                    }
                 }
             }
             finally
@@ -88,30 +103,22 @@ static class MftBlockRowWriter
                     slice.Return();
                 }
             }
-
-            if (stoppedForGrowth)
-            {
-                return Result(writer, state, links, 0);
-            }
         }
 
         var completion = source.Finish();
         ApplyExtensionDataSizes(writer, completion.ExtensionDataSizes);
-        // A source that delivers no sizes slice leaves its links held until here.
-        if (links.WriteHeld())
-        {
-            return Result(writer, state, links, completion.RecordsOmitted);
-        }
-
         // A freed record's parent can arrive after it, so trust is decided once every row is written.
         state._freedRows?.DetachUntrusted(writer, cancellationToken);
         state._dumpValidation?.ThrowUnlessRootRowIsValid();
-        return Result(writer, state, links, completion.RecordsOmitted);
+        return finish(new MftBlockRowWrite(BaseResult(writer, state, completion.RecordsOmitted), links));
     }
 
-    static BlockWriteResult Result(BlockWriter writer, WriteState state, MftLinkRowWriter links, long omitted) =>
+    static BlockWriteResult BaseResult(BlockWriter writer, WriteState state, long omitted) =>
+        new(writer.RowCount, writer.Block.NamePoolUsed, state._skippedRecordCount + omitted);
+
+    static BlockWriteResult Result(BlockWriter writer, BlockWriteResult baseResult, MftLinkRowWriter links) =>
         new(writer.RowCount, writer.Block.NamePoolUsed,
-            state._skippedRecordCount + links.SkippedCount + omitted);
+            baseResult.SkippedRecordCount + links.SkippedCount + links.WriteSkippedCount);
 
     // The sizes extension records carry, applied to the rows they name once every row is written.
     static void ApplyExtensionDataSizes(BlockWriter writer, MftExtensionDataSize[] sizes)
@@ -221,3 +228,6 @@ static class MftBlockRowWriter
         return false;
     }
 }
+
+/// <summary>Base rows and the retained links of one scan, before link finalization.</summary>
+readonly record struct MftBlockRowWrite(BlockWriteResult BaseWrite, MftLinkRowWriter Links);

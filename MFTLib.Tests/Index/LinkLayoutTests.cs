@@ -53,11 +53,11 @@ public sealed class LinkLayoutTests
     }
 
     [TestMethod]
-    public void ThePlan_ReservesAFifthOfTheSlotsAndGivesWayToThemAtTheLimit()
+    public void ThePlan_StartsAtZeroAndKeepsOnlyAnExplicitLinkMinimum()
     {
-        Assert.AreEqual(250_000u, BlockLayout.PlanCapacities(1_000_000, default).LinkCapacity);
+        Assert.AreEqual(0u, BlockLayout.PlanCapacities(1_000_000, default).LinkCapacity);
         var largest = BlockLayout.PlanCapacities(uint.MaxValue, default);
-        Assert.AreEqual((ulong)int.MaxValue, (ulong)largest.SlotCapacity + largest.LinkCapacity);
+        Assert.AreEqual((ulong)int.MaxValue - 1, (ulong)largest.SlotCapacity + largest.LinkCapacity);
         Assert.AreEqual(700_000u, BlockLayout.PlanCapacities(100, new BlockCapacities(0, 0, 0, 0, 700_000)).LinkCapacity);
     }
 

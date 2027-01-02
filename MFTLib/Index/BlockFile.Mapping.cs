@@ -21,17 +21,17 @@ sealed unsafe partial class BlockFile
     /// <summary>Adds the link regions to an incomplete block that has no link rows yet.</summary>
     internal void ExtendLinkCapacity(uint finalLinkCapacity)
     {
+        if (finalLinkCapacity == 0)
+        {
+            return;
+        }
+
         using var access = TakeAccess();
         ref var header = ref Header;
         if (LinkCapacity != 0 || header.IsComplete || header.LinkRowCount != 0 || header.FreeLinkRow != 0 ||
             header.LinkChangeNote != 0 || header.OpenBootIdentity != 0 || header.LinkChangeInProgress != 0)
         {
             throw new InvalidOperationException("Only an incomplete block with no link rows or link change state can be extended.");
-        }
-
-        if (finalLinkCapacity == 0)
-        {
-            return;
         }
 
         if (finalLinkCapacity > LinkLayout.LargestCapacityBeside(SlotCapacity))

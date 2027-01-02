@@ -76,7 +76,7 @@ sealed class DefaultElevatedEntryRunner
         try
         {
             JournalBrokerHost.CreateDefault(_timeProvider)
-                .ServeAsync(control, ConnectVolumePipeAsync, new RealBlockSectionWriter(_timeProvider), CancellationToken.None)
+                .ServeAsync(control, ConnectVolumePipeAsync, new RealBlockSectionWriter(), CancellationToken.None)
                 // aislop-ignore-next-line csharp-sync-over-async -- every await in the ServeAsync chain uses ConfigureAwait(false), so no continuation needs the calling thread's SynchronizationContext and GetResult() cannot deadlock even when the entry thread has one
                 .GetAwaiter().GetResult();
         }

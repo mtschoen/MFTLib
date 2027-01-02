@@ -45,7 +45,7 @@ public partial class BenchmarkRunnerTests
         var burst = ScenarioBlock(report, "growth-burst");
         Assert.Contains("  Creates: 65736 through the journal path", burst);
         Assert.Contains("  Growths: 1; bytes copied: ", burst);
-        Assert.Contains("  the journal record at USN 69633 (record 200) was refused by the Delta region; the watch continues with 65736 slots, 65736 name entries, 1581056 name-pool bytes, 65736 delta entries and 13148 link rows", burst);
+        Assert.Contains("  the journal record at USN 69633 (record 200) was refused by the Delta region; the watch continues with 65736 slots, 65736 name entries, 1581056 name-pool bytes, 65736 delta entries and 0 link rows", burst);
         Assert.Contains("  Final: 65736 slots, 65736 name entries, 1581056 name-pool bytes, 65736 delta entries; capacity exhausted: no", burst);
         Assert.Contains("  Growth 1 pause median: 6.000 ms", burst);
         Assert.Contains("  Growth 1 copy and posting build median: 2.000 ms", burst);

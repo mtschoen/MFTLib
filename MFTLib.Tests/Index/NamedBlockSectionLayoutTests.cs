@@ -3,7 +3,6 @@ using System.Runtime.Versioning;
 using System.Text;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests.Index;
@@ -109,9 +108,10 @@ public sealed class NamedBlockSectionLayoutTests : IDisposable
         using (creator)
         {
             using var source = RowWriting.Source(BatchesRewritingBetween(creator));
-            var result = new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(_sectionName, DeleteOnClose: false),
+            var result = new RealBlockSectionWriter().Write(new BlockSectionTarget(_sectionName, DeleteOnClose: false),
                 new UsnJournalCursor(7, 100), source,
-                new MftScanOptions(), default, CancellationToken.None);
+                new MftScanOptions(), new BlockWriteReporting(null, null) { LinkFrames = new DiscardLinkFrames() },
+                CancellationToken.None);
 
             using var raw = MemoryMappedFile.OpenExisting(_sectionName, MemoryMappedFileRights.Read);
             using var view = raw.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);

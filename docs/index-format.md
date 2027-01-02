@@ -646,11 +646,10 @@ measured use is 2.7 to 15.2 bytes per slot.
 Delta capacity is `D = max(65536, ceil(S / 8))`: every journal name change consumes one delta entry, so the
 reservation follows the slots, and the figure is calibrated by measuring appends per day on a watched volume.
 
-A new MFT block plan reserves `L = ceil(S / 5)`: a measured system volume had one extra name per five records. `S` and
-`L` together stay at or below 2147483647, so the plan lowers `L` when `S` nears its clamp. A walk block has `L` zero.
-Slot growth keeps the current `L` rather than increasing it with `S`.
+A new MFT scan starts with `L` zero. A replacement plan keeps only an explicit link minimum from its predecessor;
+slot growth never inflates `L`. A walk block also has `L` zero. `S` and `L` together stay at or below 2147483647.
 
-For a scan that starts with `L` zero and accepts `U` links, final link capacity is zero when `U` is zero, and otherwise
+For a scan that accepts `U` links, final link capacity is zero when `U` is zero, and otherwise
 `min(clamp, max(U + 4096, ceil(5 * U / 4)))`, evaluated in checked 64-bit unsigned arithmetic. The clamp is the capacity
 that fits beside `S` under the combined row limit. Every populated region before the link rows keeps its offset for every
 final `L`; the posting rows, which are built after link finalization, follow the link buckets.
@@ -682,13 +681,14 @@ replacement's posting base is built when the walk completes (the copy carries no
 and the walk continues from its frontier without reading a directory twice. Growth is geometric,
 so copies are bounded. Only a tree that still cannot fit at the clamps publishes an exhausted block.
 
-A cold or rescan MFT production grows by running the scan again, because its records stream from the volume or dump
-and cannot be copied out of a half-written block. When the finished block is flagged with entries, pool or link slots exhausted
+A cold or rescan MFT production grows name regions by running the scan again, because its records stream from the volume or dump
+and cannot be copied out of a half-written block. When the finished block is flagged with entries or pool exhausted
 and rows not exhausted (`RowCount < S`), the producer disposes the block, deletes its file (a delete-on-close block deletes
 itself), and scans again with minima of `E = S` (or `E` doubled when `E >= S`) for exhausted entries and `P` doubled for an
-exhausted pool and double the link slots when full, up to their clamps. This covers the local, dump and
+exhausted pool, up to their clamps. This covers the local, dump and
 broker producers; for a broker the client creates a new section and sends a new ArmAndScan, so the retry arms a fresh journal
-cursor. The attempt that exhausts entries or pool
+cursor. Link capacity is planned from the accepted preflight and a later link refusal is an internal error, never a retry.
+The attempt that exhausts entries or pool
 stops consuming slices at once (the row writer stops, and disposing the slice source stops the streaming parse at its
 next slice and waits for it), so the saving includes the rest of that attempt's volume or dump reads, row writes and
 posting construction; the stopped block is discarded, skips its freed-row trust and extension-size passes, and a pool that still cannot hold the names takes further doubled retries. Row exhaustion alone never stops a scan early:
@@ -1060,11 +1060,13 @@ An extension must be in use and refer to the base's record and sequence number. 
 not check the base's individual list entries. Each additional distinct parent and name goes in
 the [link region](#link-region). With no eligible name the base gets no row.
 
-The non-elevated client plans capacities from `NtfsVolumeInformation` and creates
-the block file and its named section. The elevated broker opens that section and
-writes rows and names directly from parse batches, without resolving full paths.
-It stamps the armed journal cursor and writes the completed header last; a crash
-before completion leaves a block the client discards.
+The non-elevated client plans capacities from `NtfsVolumeInformation`, creates
+the block file and its named section with no link region, and owns the backing file.
+The elevated broker opens the older, smaller section and writes record rows and base names directly from parse batches,
+without resolving full paths. After the accepted-link preflight and scan-window restoration, the broker sends the final
+link capacity and bounded link batches. The client adopts base cursors, extends its own mapping once, writes the links through the production
+link sink, builds postings, and completes the block. Populated regions do not move when the file grows,
+so the broker's older view remains readable until it is disposed. A crash before completion leaves a block the client discards.
 
 The section header is shared with a less trusted process, so the broker treats it
 as input. `NamedBlockSection.OpenExisting` maps the whole section, takes one private
@@ -1076,10 +1078,9 @@ frame naming the `BlockValidationResult`. Every `BlockFile` keeps the capacities
 the copy it was built from and derives its region offsets from them; spans and
 writer bounds checks never read the mapped header. The writer tracks row count and
 name-pool used and name-entry count itself and publishes each change to the header without reading it
-back: the creator writes the header's capacities once, the writer
-publishes its cursors, and only validation and display read them. After the broker reports the scan
-ready, the client validates the completed header and adopts its published cursors
-only when its capacities equal the client block's own.
+back: the creator writes the header's initial capacities once, the client publishes the final link capacity,
+and the writers publish their cursors. On `LinkCapacity`, before extending or writing any links, the client adopts the
+base-row cursors when the initial capacities equal its own. After the broker reports the scan ready, the client validates the completed header and its final cursors.
 
 Journal mutation coalesces NTFS close records. NTFS ends every open cycle with a record
 that repeats the cycle's reasons plus `USN_REASON_CLOSE`, and the watch reads with

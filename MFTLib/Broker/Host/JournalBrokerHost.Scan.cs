@@ -12,7 +12,8 @@ sealed partial class JournalBrokerHost
     // At most 256 journal buffers (64 KB each, 16 MB) per catch-up read, so each read can report progress.
     internal const int CatchUpBufferReadsPerCall = 256;
 
-    // Frames, in order: Cursor, ScanProgress*, ScanReady, then one terminal frame - ScanCompleted
+    // Frames: Cursor, then ScanProgress*, LinkCapacity and LinkBatch* may interleave. ScanReady triggers the client's
+    // posting build and precedes one terminal frame - ScanCompleted
     // with no payload when catch-up held, or CatchUpLost when it failed and the live
     // journal proves the armed cursor lost - or Error at any point. A cancelled scan (its pipe closed, or the session
     // ended) writes nothing more. The progress frames are Scanning samples, then one Indexing sample once every row
@@ -105,7 +106,10 @@ sealed partial class JournalBrokerHost
                 cancellationToken).ConfigureAwait(false);
 
             var scanOptions = new MftScanOptions { IncludeFreed = request.IncludeFreed };
-            var reporting = new BlockWriteReporting(progressReporter, channel.Pipe);
+            var reporting = new BlockWriteReporting(progressReporter, channel.Pipe)
+            {
+                LinkFrames = new ScanFrameSink(channel.Pipe, cancellationToken)
+            };
             // The section is written while the volume is parsed; disposing the source waits for the parse to return.
             // The serial the client stamped on its block is checked on the handle this scan parses, before any row.
             using var source = _volumeAccess.OpenVolumeScan(channel.Volume, parseThreads, reporting, scanOptions,
@@ -185,6 +189,16 @@ sealed partial class JournalBrokerHost
         {
             // aislop-ignore-next-line SwallowedException -- intentional clean shutdown of progress pump when scan completes or is cancelled
         }
+    }
+
+    sealed class ScanFrameSink(HostPipeWriter pipe, CancellationToken cancellationToken) : IBlockScanFrameSink
+    {
+        public void Capacity(uint capacity) => Write(new LinkCapacityFrame(capacity));
+
+        public void Batch(MftScannedLink[] links, string[] names) => Write(new LinkBatchFrame(links, names));
+
+        // The scan owns this dedicated worker thread; each frame write finishes before the next link is accepted.
+        void Write(BrokerFrame frame) => pipe.WriteFrameAsync(frame, cancellationToken).GetAwaiter().GetResult();
     }
 
     // What a finished block scan hands to its completion frames.

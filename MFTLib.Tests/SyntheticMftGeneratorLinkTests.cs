@@ -201,7 +201,7 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
 
         var capacities = BlockLayout.PlanCapacities((uint)recordCount, default) with
         {
-            LinkCapacity = 2048,
+            LinkCapacity = 0,
             NameEntryCapacity = 4096,
             NamePoolCapacity = 1 << 20
         };

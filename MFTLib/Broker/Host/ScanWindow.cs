@@ -44,15 +44,15 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
             $"null={missing} failed={_queries - _answers - missing} {string.Join(' ', reasons)}");
     }
 
-    internal long Restore(BlockWriter writer)
+    internal long Restore(BlockWriter writer, MftLinkRowWriter links)
     {
         using var scope = writer.Block.TakeAccess();
         _cursor = armed;
         List<Replacement> replacements;
         try
         {
-            ReadThrough(writer.Block, Tip(), selecting: true);
-            replacements = Resolve(writer);
+            ReadThrough(writer.Block, links, Tip(), selecting: true);
+            replacements = Resolve(writer, links);
         }
         catch (Exception failure) when (failure is IOException or InvalidOperationException or
             UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
@@ -66,7 +66,7 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
             // No rows have changed. The scanned snapshot can still be served as unresumable.
             return 0;
         }
-        return Write(writer, scope, replacements);
+        return Write(writer, scope, replacements, links);
     }
 
     void Progress()
@@ -87,7 +87,7 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
         return tip.NextUsn;
     }
 
-    void ReadThrough(BlockFile block, long target, bool selecting)
+    void ReadThrough(BlockFile block, MftLinkRowWriter links, long target, bool selecting)
     {
         while (_cursor.NextUsn < target)
         {
@@ -125,23 +125,23 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
                 if (file.Sequence == entry.SequenceNumber)
                 {
                     file.Records.Add(entry);
-                    file.Affected |= selecting && entry.Usn < target && NeedsUndo(block, number, entry.Reason);
+                    file.Affected |= selecting && entry.Usn < target && NeedsUndo(links, number, entry.Reason);
                 }
             }
             _cursor = next;
         }
     }
 
-    bool NeedsUndo(BlockFile block, uint number, UsnReason reason)
+    bool NeedsUndo(MftLinkRowWriter links, uint number, UsnReason reason)
     {
         // A later rename can reuse an earlier old name. Replaying the first pair against those final
         // rows would mistake it for a rename onto another link and delete the wrong row.
         const UsnReason rename = UsnReason.RenameOldName | UsnReason.RenameNewName;
         return _extensionFiles.Contains(number) || (reason & UsnReason.HardLinkChange) != 0 ||
-               ((reason & rename) != 0 && (block.RowAt(number).Flags & RowFlags.HasOtherLinks) != 0);
+               ((reason & rename) != 0 && links.HasLinks(number));
     }
 
-    List<Replacement> Resolve(BlockWriter writer)
+    List<Replacement> Resolve(BlockWriter writer, MftLinkRowWriter links)
     {
         var replacements = new List<Replacement>();
         foreach (var file in _files.Values)
@@ -152,14 +152,8 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
                 continue;
             }
             var scanned = new List<FileLinkName> { NameOf(writer.Block, file.Number) };
-            var rows = new List<uint>();
-            writer.CollectLinkRows(file.Number, rows);
-            foreach (var row in rows)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                scanned.Add(NameOf(writer.Block, row));
-            }
-            var names = RestoreFile(writer.Block, file, scanned);
+            scanned.AddRange(links.NamesOf(file.Number));
+            var names = RestoreFile(writer.Block, links, file, scanned);
             if (!scanned.SequenceEqual(names))
             {
                 replacements.Add(new Replacement(file.Number, names));
@@ -171,7 +165,7 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
     static FileLinkName NameOf(BlockFile block, uint row) =>
         new(block.RowAt(row).ParentRow, NamePool.ReadRowName(block, row).ToString());
 
-    IReadOnlyList<FileLinkName> RestoreFile(BlockFile block, History file, List<FileLinkName> scanned)
+    IReadOnlyList<FileLinkName> RestoreFile(BlockFile block, MftLinkRowWriter links, History file, List<FileLinkName> scanned)
     {
         var retried = false;
         while (true)
@@ -191,7 +185,7 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
             cancellationToken.ThrowIfCancellationRequested();
             // NextUsn is exclusive. A gone file has no USN, so take one tip after the query for its delete.
             var end = answer is { } known ? checked(known.LastUsn + 1) : Tip();
-            ReadThrough(block, end, selecting: false);
+            ReadThrough(block, links, end, selecting: false);
             var outcome = ScanWindowUndo.TryRestore(scanned, answer, armed.NextUsn, file.Records, out var names);
             if (outcome == ScanWindowOutcome.Restored)
             {
@@ -209,54 +203,49 @@ sealed class ScanWindow(VolumeKey volume, UsnJournalCursor armed, IVolumeAccess 
         }
     }
 
-    long Write(BlockWriter writer, BlockAccessScope scope, List<Replacement> replacements)
+    long Write(BlockWriter writer, BlockAccessScope scope, List<Replacement> replacements, MftLinkRowWriter links)
     {
-        // Release all superseded links first: another restored file may need those slots.
-        var rows = new List<uint>();
-        foreach (var replacement in replacements)
-        {
-            Progress();
-            rows.Clear();
-            writer.CollectLinkRows(replacement.Number, rows);
-            foreach (var row in rows)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                writer.ForgetScannedName(row);
-            }
-            if (replacement.Names.Count == 0)
-            {
-                writer.ForgetScannedName(replacement.Number);
-            }
-        }
         long skipped = 0;
         foreach (var (number, names) in replacements)
         {
             Progress();
+            links.Replace(number, names);
+            if (names.Count == 0)
+            {
+                writer.ForgetScannedName(number);
+                continue;
+            }
+
             var block = writer.Block;
             var row = block.RowAt(number);
-            for (var index = 0; index < names.Count; index++)
+            var (parent, name) = names[0];
+            if (parent >= block.SlotCapacity || name.Length is 0 or > 255 ||
+                (!_deletedDirectories.Contains(parent) &&
+                 block.RowAt((uint)parent) is not { IsLive: true, IsDirectory: true }))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var (parent, name) = names[index];
-                if (parent >= block.SlotCapacity || name.Length is 0 or > 255 ||
-                    (!_deletedDirectories.Contains(parent) &&
-                     block.RowAt((uint)parent) is not { IsLive: true, IsDirectory: true }))
+                throw new InvalidDataException("Invalid name or parent in the scan window.");
+            }
+
+            foreach (var additional in names.Skip(1))
+            {
+                if (additional.ParentRecordNumber >= block.SlotCapacity || additional.Name.Length is 0 or > 255 ||
+                    (!_deletedDirectories.Contains(additional.ParentRecordNumber) &&
+                     block.RowAt((uint)additional.ParentRecordNumber) is not { IsLive: true, IsDirectory: true }))
                 {
                     throw new InvalidDataException("Invalid name or parent in the scan window.");
                 }
-                var columns = new RowColumns((uint)parent, row.Flags, row.Attributes, row.Size, row.ModifiedTicks,
-                    block.FileSequenceAt(number));
-                var refusal = index == 0
-                    ? writer.TryWriteRowUnderAccess(scope, number, name, columns)
-                    : writer.TryAddLinkRow(number, name, columns, out _);
-                if (refusal != WriteRefusal.None)
+            }
+
+            var columns = new RowColumns((uint)parent, row.Flags, row.Attributes, row.Size, row.ModifiedTicks,
+                block.FileSequenceAt(number));
+            var refusal = writer.TryWriteRowUnderAccess(scope, number, name, columns);
+            if (refusal != WriteRefusal.None)
+            {
+                writer.MarkCapacityExhausted();
+                skipped++;
+                if (writer.NameRegionsNeedGrowth)
                 {
-                    writer.MarkCapacityExhausted();
-                    skipped++;
-                    if (writer.NameRegionsNeedGrowth)
-                    {
-                        return skipped;
-                    }
+                    return skipped;
                 }
             }
         }

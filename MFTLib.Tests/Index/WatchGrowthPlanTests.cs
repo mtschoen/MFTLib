@@ -137,7 +137,6 @@ public sealed class WatchGrowthPlanTests
 
         var slotGrowth = Capacities(grown, WriteRefusal.Slots, rowCount: 64, recordNumber: 200);
         Assert.AreEqual(grown.LinkCapacity, slotGrowth.LinkCapacity);
-        Assert.IsLessThan(LinkLayout.ComputeLinkCapacity(slotGrowth.SlotCapacity), slotGrowth.LinkCapacity);
     }
 
     [TestMethod]

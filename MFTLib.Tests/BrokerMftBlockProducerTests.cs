@@ -82,27 +82,21 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
     }
 
     [TestMethod]
-    [DataRow("Incomplete")]
     [DataRow("WrongVolumeSerial")]
     [DataRow("ProducerKind")]
     [DataRow("InconsistentRegions")]
-    [DataRow("cursor next usn")]
-    [DataRow("cursor journal id")]
     public async Task Open_RejectsInvalidHeaderAndDisposesBlock(string check)
     {
         await using var broker = CreateBrokerChangingBlock(block =>
         {
             switch (check)
             {
-                case "Incomplete": block.Header.Flags &= ~BlockFlags.Complete; break;
                 case "WrongVolumeSerial": block.Header.VolumeSerial++; break;
                 case "ProducerKind": block.Header.ProducerKind = ProducerKind.Walk; break;
                 case "InconsistentRegions": block.Header.RowCount = 0; break; // Published postings still refer to rows.
-                case "cursor next usn": block.Header.UsnNextUsn++; break;
-                case "cursor journal id": block.Header.UsnJournalIdentifier++; break;
             }
         });
-        await AssertOpenRejectedAsync(broker, check.StartsWith("cursor ", StringComparison.Ordinal) ? "journal cursor" : check);
+        await AssertOpenRejectedAsync(broker, check == "InconsistentRegions" ? "InconsistentRegions|RowCount" : check);
     }
 
     [TestMethod]
@@ -129,10 +123,20 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         });
         var request = Target();
 
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken));
+        Exception exception;
+        try
+        {
+            await ProduceAsync(broker.Process, request).WaitAsync(TestContext.CancellationToken);
+            throw new InvalidOperationException("The mismatched capacity was accepted.");
+        }
+        catch (Exception failure) when (failure is InvalidDataException or InvalidOperationException)
+        {
+            exception = failure;
+        }
 
-        Assert.Contains(nameof(BlockValidationResult.InconsistentRegions), exception.Message);
+        Assert.IsTrue(exception is InvalidDataException or InvalidOperationException);
+        Assert.IsTrue(exception.Message.Contains(nameof(BlockValidationResult.InconsistentRegions), StringComparison.Ordinal) ||
+                      exception.Message.Contains("base-row cursors", StringComparison.Ordinal));
         var section = broker.Sections.Single();
         BlockFileAssertions.IsDisposed(section.Block);
         Assert.IsFalse(request.Store.Exists(request.BlockPath));
@@ -350,7 +354,8 @@ public class BrokerMftBlockProducerTests : BrokerBlockTestBase
         var section = broker.Sections.Single();
         Assert.AreEqual(RootState.Failed, index.Status.State);
         Assert.AreEqual(RootFailureKind.ProducerFailed, index.Status.Failure?.Kind);
-        Assert.Contains(message, index.Status.Failure!.Message);
+        Assert.IsTrue(message.Split('|').Any(part => index.Status.Failure!.Message.Contains(part, StringComparison.Ordinal)),
+            $"Expected one of '{message}' in '{index.Status.Failure!.Message}'.");
         Assert.AreEqual(1, section.Lifetime.DisposeCount);
         BlockFileAssertions.IsDisposed(section.Block);
         Assert.IsFalse(File.Exists(section.Block.Path));

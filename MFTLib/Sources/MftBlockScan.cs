@@ -3,8 +3,8 @@ using MFTLib.Index;
 namespace MFTLib;
 
 /// <summary>
-///     The one implementation that turns a scan's parsed slices into a completed index block. The broker host
-///     and every direct producer call it; none of them carry a pipe, a frame writer or a journal query into it.
+///     The one implementation that turns a scan's parsed slices into an index block. Direct producers complete it
+///     locally; the broker streams its link plan to the client, which extends and completes its own mapping.
 /// </summary>
 static class MftBlockScan
 {
@@ -13,6 +13,86 @@ static class MftBlockScan
 
     // The processing step the posting build publishes, so a host sees progress while the base is written.
     internal const string PostingBuildStep = "posting build";
+
+    internal static BlockWriteResult WriteToBrokerBlock(
+        BlockFile block, UsnJournalCursor cursor, IMftSliceSource source, MftScanOptions scanOptions,
+        BlockWriteReporting reporting, CancellationToken cancellationToken)
+    {
+        var writer = new BlockWriter(block);
+        return MftBlockRowWriter.WriteRows(writer, source, scanOptions, reporting, rows =>
+        {
+            var frames = reporting.LinkFrames ?? throw new InvalidOperationException("The broker scan has no link frame sink.");
+            long windowSkipped = 0;
+            if (!writer.NameRegionsNeedGrowth)
+            {
+                rows.Links.Preflight();
+                windowSkipped = reporting.Window?.Restore(writer, rows.Links) ?? 0;
+                frames.Capacity(LinkLayout.PlanScanCapacity(rows.Links.AcceptedCount, block.SlotCapacity));
+                var batching = new BatchingLinkSink(frames);
+                rows.Links.Write(batching);
+                batching.Flush();
+            }
+            else
+            {
+                frames.Capacity(0);
+            }
+
+            writer.SetJournalCursor(cursor);
+            if (!writer.NameRegionsNeedGrowth)
+            {
+                reporting.Progress?.Report(BlockWriteProgress.Indexing);
+            }
+
+            if (block.FlushesOnCompletion)
+            {
+                block.Flush(reporting.Operation is null ? null : _ => reporting.Operation.Processing(FlushStep));
+            }
+
+            return new BlockWriteResult(writer.RowCount, block.NamePoolUsed,
+                rows.BaseWrite.SkippedRecordCount + rows.Links.SkippedCount + rows.Links.WriteSkippedCount + windowSkipped);
+        }, cancellationToken);
+    }
+
+    sealed class BatchingLinkSink(IBlockScanFrameSink frames) : IMftLinkRowSink
+    {
+        const int MaximumBatchBytes = 1 << 20;
+        readonly List<MftScannedLink> _links = [];
+        readonly List<string> _names = [];
+        int _bytes = sizeof(int);
+
+        public WriteRefusal TryAddLink(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
+            ReadOnlySpan<char> name)
+        {
+            var bytes = 14 + (name.Length * 2);
+            if (_links.Count > 0 && _bytes + bytes > MaximumBatchBytes)
+            {
+                Flush();
+            }
+
+            _links.Add(link);
+            _names.Add(name.ToString());
+            _bytes += bytes;
+            if (_bytes >= MaximumBatchBytes)
+            {
+                Flush();
+            }
+
+            return WriteRefusal.None;
+        }
+
+        internal void Flush()
+        {
+            if (_links.Count == 0)
+            {
+                return;
+            }
+
+            frames.Batch([.. _links], [.. _names]);
+            _links.Clear();
+            _names.Clear();
+            _bytes = sizeof(int);
+        }
+    }
 
     /// <summary>Fits a scan's skipped count into the public diagnostic without failing a completed scan.</summary>
     internal static uint SaturateSkippedRecordCount(long skippedRecordCount) =>
@@ -38,11 +118,6 @@ static class MftBlockScan
         var writer = new BlockWriter(block);
         var operation = reporting.Operation;
         var result = MftBlockRowWriter.Write(writer, source, scanOptions, reporting, cancellationToken);
-        if (!writer.NameRegionsNeedGrowth && reporting.Window is { } window)
-        {
-            var skipped = window.Restore(writer);
-            result = new BlockWriteResult(writer.RowCount, block.NamePoolUsed, result.SkippedRecordCount + skipped);
-        }
         writer.SetJournalCursor(stamp.Cursor);
         // An attempt skips posting construction and the Indexing report only when it will be retried with a larger name
         // region and discarded; a clamped attempt cannot grow, so it builds postings and reports Indexing.

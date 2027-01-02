@@ -21,7 +21,7 @@ public partial class BrokerProcessTests
         var sectionC = broker.Sections.ForVolume('C');
         broker.WriteSection(sectionC.SectionName, armedC);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: new CursorFrame(armedC));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelC, frame: new ScanReadyFrame(0));
+        await WriteReadyAsync(channelC);
         await sectionC.Lifetime.Disposed.WaitAsync(TestContext.CancellationToken);
 
         // C's section is released after its ScanReady while its scan still waits for catch-up.
@@ -41,7 +41,7 @@ public partial class BrokerProcessTests
 
         broker.WriteSection(sectionD.SectionName, armedD);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new CursorFrame(armedD));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new ScanReadyFrame(0));
+        await WriteReadyAsync(channelD);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channelD, frame: new ScanCompletedFrame());
         await channelD.DisposeAsync();
         var resultD = await scanD.WaitAsync(TestContext.CancellationToken);
@@ -56,6 +56,71 @@ public partial class BrokerProcessTests
         Assert.IsNull(resultD.CatchUpLoss);
         Assert.AreSame(sectionC.Block, blockC);
         Assert.AreSame(sectionD.Block, blockD);
+    }
+
+    [TestMethod]
+    public async Task ScanVolumeAsync_LinkBatch_FinalizesRowsPostingsAndReopen()
+    {
+        var target = TestBlockSections.Target() with { DeleteOnClose = false };
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
+        var scan = broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None);
+        var (pipe, _) = await broker.AcceptScanAsync(Volume);
+        await using (var channel = pipe)
+        {
+            broker.WriteSection(broker.Sections.Single().SectionName, Armed);
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel,
+                frame: new CursorFrame(Armed));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel,
+                frame: new LinkCapacityFrame(LinkLayout.PlanScanCapacity(1, 131072)));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel,
+                frame: new LinkBatchFrame([new MftScannedLink(20, 1, 5)], ["alias.txt"]));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel,
+                frame: new ScanReadyFrame(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel,
+                frame: new ScanCompletedFrame());
+        }
+        var result = await scan.WaitAsync(TestContext.CancellationToken);
+        var block = result.Block;
+
+        Assert.AreEqual(1u, block.LinkRowCount);
+        Assert.AreEqual(LinkLayout.PlanScanCapacity(1, block.SlotCapacity), block.LinkCapacity);
+        Assert.AreEqual("alias.txt", NamePool.ReadRowName(block, LinkLayout.FirstRowIndex).ToString());
+        Assert.AreEqual(3u, block.Header.LiveRowCount);
+        Assert.AreEqual(1u, block.Header.LiveFileCount);
+        Assert.IsTrue(block.Header.IsComplete);
+        Assert.IsNull(PostingIntegrity.Check(block));
+        var writer = new BlockWriter(block);
+        Assert.IsTrue(writer.TryFindFileRow(20, 5, "alias.txt", out _));
+        block.Dispose();
+
+        using var reopened = BlockFile.Open(target.Store, target.BlockPath, target.VolumeSerial, out var validation);
+        Assert.IsNull(validation);
+        Assert.IsNotNull(reopened);
+        Assert.AreEqual(1u, reopened.LinkRowCount);
+        Assert.IsNull(PostingIntegrity.Check(reopened));
+    }
+
+    [TestMethod]
+    public async Task ScanVolumeAsync_ChannelLossAfterLinkBatch_DiscardsResizedCandidate()
+    {
+        var target = TestBlockSections.Target();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
+        var scan = broker.Process.ScanVolumeAsync(target, new MftScanOptions(), null, CancellationToken.None);
+        var (pipe, _) = await broker.AcceptScanAsync(Volume);
+        var section = broker.Sections.Single();
+        broker.WriteSection(section.SectionName, Armed);
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: new CursorFrame(Armed));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: new LinkCapacityFrame(LinkLayout.PlanScanCapacity(1, 131072)));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: new LinkBatchFrame([new MftScannedLink(20, 1, 5)], ["alias.txt"]));
+        await pipe.DisposeAsync();
+
+        await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan.WaitAsync(TestContext.CancellationToken));
+        Assert.AreEqual(1, section.Lifetime.DisposeCount);
+        BlockFileAssertions.IsDisposed(section.Block);
+        Assert.IsFalse(target.Store.Exists(target.BlockPath));
     }
 
     [TestMethod]
@@ -91,17 +156,17 @@ public partial class BrokerProcessTests
             BlockWriteProgress.Scanning(50, 100)));
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanProgressFrame(
             BlockWriteProgress.Scanning(100, 100)));
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanReadyFrame(0));
+        await WriteReadyAsync(channel);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanCompletedFrame());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
-        Assert.HasCount(2, reports);
+        Assert.HasCount(3, reports);
         Assert.AreEqual(50, reports[0].RecordsProcessed);
         Assert.AreEqual(100, reports[1].RecordsProcessed);
-        Assert.IsTrue(reports.All(report => report.TotalRecords == 100));
-        Assert.IsTrue(reports.All(report => report.Phase == BlockScanPhase.Scanning));
+        Assert.IsTrue(reports.Take(2).All(report => report.TotalRecords == 100 && report.Phase == BlockScanPhase.Scanning));
+        Assert.AreEqual(BlockScanPhase.Indexing, reports[2].Phase);
     }
 
     [TestMethod]
@@ -129,14 +194,15 @@ public partial class BrokerProcessTests
         Assert.AreEqual(0, section.Lifetime.DisposeCount, "the section is released by ScanReady, not by progress");
 
         broker.WriteSection(section.SectionName, Armed);
-        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanReadyFrame(0));
+        await WriteReadyAsync(channel);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: channel, frame: new ScanCompletedFrame());
         await channel.DisposeAsync();
         var result = await scan.WaitAsync(TestContext.CancellationToken);
         result.Block.Dispose();
 
-        Assert.HasCount(1, reports);
+        Assert.HasCount(2, reports);
         Assert.AreEqual(10, reports[0].RecordsProcessed);
+        Assert.AreEqual(BlockScanPhase.Indexing, reports[1].Phase);
         Assert.AreEqual(Armed, result.ArmedCursor);
         Assert.IsNull(result.CatchUpLoss);
         Assert.AreEqual(1, section.Lifetime.DisposeCount);

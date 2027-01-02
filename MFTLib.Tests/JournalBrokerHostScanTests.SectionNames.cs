@@ -108,7 +108,7 @@ public partial class JournalBrokerHostScanTests
         using var blockDirectory = new TempDirectory("mftlib-broker-block");
         using var directBlock = TestBlocks.Create(Path.Combine(blockDirectory.Path, "block.bin"),
             ProducerKind.Mft, 256, 4096, volumeSerial: 123, rootRow: 5, deleteOnClose: true,
-            linkCapacity: LinkLayout.ComputeLinkCapacity(256));
+            linkCapacity: 0);
         using var directSource = RowWriting.Source(batches);
         var result = MftBlockScan.WriteToBlock(directBlock, new BlockStamp(ArmedCursor, timeProvider), directSource,
             new MftScanOptions(), default, CancellationToken.None);

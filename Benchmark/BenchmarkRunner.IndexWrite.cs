@@ -184,7 +184,7 @@ public partial class BenchmarkRunner
         NameEntryCapacity = workload.ExpectedNameEntries,
         NamePoolCapacity = checked((workload.UniqueNames * 20) + ((workload.ExpectedNameEntries - workload.UniqueNames) * 16)),
         DeltaCapacity = workload.Records,
-        LinkCapacity = workload.LinkRowCount,
+        LinkCapacity = 0,
         DeleteOnClose = true
     });
 

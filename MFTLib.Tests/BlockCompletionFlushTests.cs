@@ -1,7 +1,6 @@
 using System.Runtime.Versioning;
 using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
-using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -79,11 +78,11 @@ public sealed class BlockCompletionFlushTests : IDisposable
             var observer = new FlushObserver(steps, () => completeDuringFlush |= block.Header.IsComplete);
             using var source = RowWriting.Source([[new MftRecord(5, 5, new MftRecordFields(3), ".")]]);
 
-            new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, deleteOnClose),
+            new RealBlockSectionWriter().Write(new BlockSectionTarget(sectionName, deleteOnClose),
                 new UsnJournalCursor(7, 100), source, new MftScanOptions(),
-                new BlockWriteReporting(null, observer), CancellationToken.None);
+                new BlockWriteReporting(null, observer) { LinkFrames = new DiscardLinkFrames() }, CancellationToken.None);
 
-            Assert.AreEqual(deleteOnClose, block.Header.IsComplete, "the host cannot commit a cached block's file");
+            Assert.IsFalse(block.Header.IsComplete, "the client completes every block, cached or not");
             Assert.IsFalse(completeDuringFlush, "the shared section was marked complete before its data was flushed");
             Assert.AreEqual(expectFlush, steps.Count(MftBlockScan.FlushStep) > 0);
         }

@@ -741,7 +741,10 @@ receives into pooled arrays (`MftParsedSlice`) and hands it to the writer throug
 64 slices, so a slow writer holds the parser back instead of growing memory. `MftBlockRowWriter` is
 the one row writer: it writes each packed entry (`MftPackedEntry`) straight into the block without
 materializing an `MftRecord`, applies `FreedRowTrust` when the scan includes freed records, checks a
-dump's records through `MftDumpRecordValidation`, and then applies the extension data sizes.
+dump's records through `MftDumpRecordValidation`, and then applies the extension data sizes. It retains link slices,
+preflights their accepted names without interning them, extends the block once to the exact accepted-link plan plus
+headroom, and only then emits link rows and builds postings. Local and dump scans finalize in process; the broker sends
+the capacity and bounded batches to the client, which performs those last steps on its own mapping.
 
 A callback failure is kept, stops the parse, and is what `IMftSliceSource.Finish` throws; a writer
 that stops early (its name regions ran out, a dump check failed, the token fired) disposes the

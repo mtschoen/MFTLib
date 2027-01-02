@@ -76,6 +76,6 @@ static class MftBlockCapacity
     /// <returns>The planned capacities.</returns>
     public static BlockCapacities Plan(NtfsVolumeInformation volumeInformation, BlockCapacities minimum)
     {
-        return BlockLayout.PlanCapacities(EstimateRowCount(volumeInformation), minimum);
+        return BlockLayout.PlanCapacities(EstimateRowCount(volumeInformation), minimum) with { LinkCapacity = 0 };
     }
 }

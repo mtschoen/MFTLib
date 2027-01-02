@@ -189,6 +189,78 @@ public partial class BrokerProtocolTests
     }
 
     [TestMethod]
+    public void LinkCapacityFrame_RoundTripsCapacity()
+    {
+        var frame = RoundTrip(new LinkCapacityFrame(4097));
+
+        Assert.AreEqual(BrokerFrameKind.LinkCapacity, frame.Kind);
+        Assert.AreEqual(4097u, frame.Capacity);
+    }
+
+    [TestMethod]
+    public void LinkBatchFrame_RoundTripsEveryLinkAndName()
+    {
+        MftScannedLink[] links = [new(8, 3, 5), new(20, 9, 6)];
+        string[] names = ["first alias", "second alias"];
+
+        var frame = RoundTrip(new LinkBatchFrame(links, names));
+
+        Assert.AreEqual(BrokerFrameKind.LinkBatch, frame.Kind);
+        Assert.AreSequenceEqual(links, frame.Links);
+        Assert.AreSequenceEqual(names, frame.Names);
+    }
+
+    [TestMethod]
+    public void LinkBatchFrame_UnpairedSurrogate_RoundTripsWithoutReplacement()
+    {
+        const string name = "alias\uD800";
+
+        var frame = RoundTrip(new LinkBatchFrame([new MftScannedLink(8, 3, 5)], [name]));
+
+        Assert.AreEqual(name, frame.Names[0]);
+        Assert.AreEqual(0xD800, frame.Names[0][^1]);
+    }
+
+    [TestMethod]
+    public void ReadFrame_LinkBatch_OddNameByteCount_ThrowsInvalidDataException()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        BrokerProtocol.Write(buffer, new LinkBatchFrame([new MftScannedLink(8, 3, 5)], ["x"]));
+        var bytes = buffer.WrittenSpan.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(19), 3);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0), bytes.Length + 1 - 4);
+        Array.Resize(ref bytes, bytes.Length + 1);
+
+        Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(bytes, out _));
+    }
+
+    [TestMethod]
+    public void WireBytes_Golden_LinkCapacityFrame()
+    {
+        AssertWireBytes(new LinkCapacityFrame(0x11223344),
+        [
+            0x05, 0x00, 0x00, 0x00,
+            0x17,
+            0x44, 0x33, 0x22, 0x11
+        ]);
+    }
+
+    [TestMethod]
+    public void WireBytes_Golden_LinkBatchFrame()
+    {
+        AssertWireBytes(new LinkBatchFrame([new MftScannedLink(8, 3, 5)], ["x"]),
+        [
+            0x15, 0x00, 0x00, 0x00,
+            0x18,
+            0x01, 0x00, 0x00, 0x00,
+            0x08, 0x00, 0x00, 0x00,
+            0x05, 0x00, 0x00, 0x00,
+            0x03, 0x00,
+            0x02, 0x00, 0x00, 0x00, 0x78, 0x00
+        ]);
+    }
+
+    [TestMethod]
     public void JournalBatchFrame_RoundTrips_EntriesAndCursor()
     {
         var entries = new[]

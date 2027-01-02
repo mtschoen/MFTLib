@@ -4,8 +4,8 @@ using MFTLib.Index;
 namespace MFTLibTestExtensions;
 
 /// <summary>
-///     Writes each scan through the production row writer into the section the client created, and
-///     remembers the last section.
+///     Writes each scan through the production row writer into the section the client created, streams links when a
+///     client resolves that section, and remembers the last section.
 /// </summary>
 sealed class RecordingBlockSectionWriter : IBlockSectionWriter, IDisposable
 {
@@ -28,7 +28,7 @@ sealed class RecordingBlockSectionWriter : IBlockSectionWriter, IDisposable
             ProducerKind = ProducerKind.Mft,
             RootRow = 5,
             SlotCapacity = 256,
-            LinkCapacity = LinkLayout.ComputeLinkCapacity(256),
+            LinkCapacity = 0,
             NameEntryCapacity = 256,
             NamePoolCapacity = 4096,
             DeltaCapacity = BlockLayout.ComputeDeltaCapacity(256),
@@ -44,8 +44,15 @@ sealed class RecordingBlockSectionWriter : IBlockSectionWriter, IDisposable
         MftScanOptions scanOptions, BlockWriteReporting reporting, CancellationToken cancellationToken)
     {
         LastSectionName = target.SectionName;
-        return MftBlockScan.WriteToBlock(_resolveSection?.Invoke(target.SectionName) ?? Block,
-            new BlockStamp(cursor, _timeProvider), source, scanOptions, reporting with { Operation = null }, cancellationToken);
+        var block = _resolveSection?.Invoke(target.SectionName) ?? Block;
+        if (_resolveSection is not null && reporting.LinkFrames is not null)
+        {
+            return MftBlockScan.WriteToBrokerBlock(block, cursor, source, scanOptions,
+                reporting with { Operation = null }, cancellationToken);
+        }
+
+        return MftBlockScan.WriteToBlock(block, new BlockStamp(cursor, _timeProvider), source, scanOptions,
+            reporting with { Operation = null }, cancellationToken);
     }
 
     public void Dispose()

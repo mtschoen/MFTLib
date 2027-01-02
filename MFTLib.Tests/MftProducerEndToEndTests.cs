@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using MFTLib.Index;
+using Microsoft.Extensions.Time.Testing;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
-using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -55,7 +55,7 @@ public sealed class MftProducerEndToEndTests : BrokerBlockTestBase, IDisposable
         });
         var pipes = new InMemoryBrokerPipes(new BrokerTestHarnessOptions { TimeProvider = clock }, null);
         var (client, server) = pipes.CreatePair(InMemoryBrokerPipes.ControlPipeName);
-        var serving = host.ServeAsync(server, pipes.ConnectAsync, new RealBlockSectionWriter(clock), token);
+        var serving = host.ServeAsync(server, pipes.ConnectAsync, new RealBlockSectionWriter(), token);
         try
         {
             await using var process = new BrokerProcess(client, pipes, BrokerProcess.CreateRealVolumeBlockSection, clock);

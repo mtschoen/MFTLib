@@ -197,7 +197,7 @@ public sealed class LinkRegionCopyTests
     }
 
     [TestMethod]
-    public void AFullLinkRegion_IsGrownByTheWatchPlanAndByARescan()
+    public void AFullLinkRegion_IsGrownByTheWatchPlanButNotByAScanRetry()
     {
         using var block = Create(linkCapacity: 1);
         var writer = new BlockWriter(block);
@@ -210,8 +210,8 @@ public sealed class LinkRegionCopyTests
 
         Assert.AreEqual(current with { LinkCapacity = 2 }, plan.Capacities);
         Assert.AreEqual(new BlockCapacities(0, 0, 0, 0, 2), BlockLayout.GrowthMinimum(in block.Header));
-        Assert.AreEqual(new BlockCapacities(0, 0, 0, 0, 2), BlockLayout.RetryMinimum(in block.Header));
-        Assert.IsTrue(BlockLayout.RetryGrowsCapacity(in block.Header));
+        Assert.AreEqual(default(BlockCapacities), BlockLayout.RetryMinimum(in block.Header));
+        Assert.IsFalse(BlockLayout.RetryGrowsCapacity(in block.Header));
         Accept(writer.MarkTombstone(LinkLayout.FirstRowIndex));
         Assert.AreEqual(0u, BlockLayout.RetryMinimum(in block.Header).LinkCapacity, "a free slot is room");
     }

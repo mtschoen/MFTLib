@@ -1,3 +1,4 @@
+using MFTLib.Index;
 using MFTLib.Tests.TestSupport;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -49,6 +50,65 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     }
 
     [TestMethod]
+    public async Task Produce_LinkBatchNameRefusal_DoesNotReportIndexingForDiscardedAttempt()
+    {
+        var reports = new List<IndexScanProgress>();
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
+        var request = Target() with { Progress = new SynchronousProgress<IndexScanProgress>(reports.Add) };
+        var progress = MftBlockProgressAdapter.Create(request);
+        string[] names = [.. Enumerable.Range(0, 8000).Select(index => new string('λ', 247) + index.ToString("D8", System.Globalization.CultureInfo.InvariantCulture))];
+
+        var discardedTask = broker.Process.ScanVolumeAsync(request, new MftScanOptions(), progress, CancellationToken.None);
+        var (firstPipe, _) = await broker.AcceptScanAsync(VolumeInformation);
+        await using (firstPipe)
+        {
+            broker.WriteSection(broker.Sections.Single().SectionName, ArmedCursor);
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new CursorFrame(ArmedCursor));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new LinkCapacityFrame(LinkLayout.PlanScanCapacity(8000, 165536)));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new LinkBatchFrame([.. names.Select(_ => new MftScannedLink(20, 1, 5))], names));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new ScanProgressFrame(BlockWriteProgress.Indexing));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new ScanReadyFrame(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new ScanCompletedFrame());
+        }
+
+        var discarded = await discardedTask.WaitAsync(TestContext.CancellationToken);
+        using (discarded.Block)
+        {
+            Assert.IsTrue(discarded.Block.Header.IsCapacityExhausted,
+                $"used={discarded.Block.NamePoolUsed} capacity={discarded.Block.NamePoolCapacity} flags={discarded.Block.Header.Flags}");
+        }
+
+        var successfulTask = broker.Process.ScanVolumeAsync(request, new MftScanOptions(), progress, CancellationToken.None);
+        var (secondPipe, secondOrder) = await broker.AcceptScanAsync(VolumeInformation);
+        await using (secondPipe)
+        {
+            broker.WriteSection(secondOrder.SectionName, ArmedCursor);
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: secondPipe,
+                frame: new CursorFrame(ArmedCursor));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: secondPipe,
+                frame: new LinkCapacityFrame(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: secondPipe,
+                frame: new ScanProgressFrame(BlockWriteProgress.Indexing));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: secondPipe,
+                frame: new ScanReadyFrame(0));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: secondPipe,
+                frame: new ScanCompletedFrame());
+        }
+
+        var result = await successfulTask.WaitAsync(TestContext.CancellationToken);
+        using var block = result.Block;
+        Assert.IsFalse(block.Header.IsCapacityExhausted);
+        Assert.AreEqual(1, reports.Count(sample => sample.Phase == IndexScanPhase.Indexing));
+        Assert.HasCount(2, broker.Sections.All());
+    }
+
+    [TestMethod]
     public async Task Scan_VolumeQueryFailure_FailsBeforeCreatingBlock()
     {
         // The block is sized from the volume query, so a refused query fails the scan before any
@@ -83,6 +143,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
             {
                 broker.WriteSection(broker.Sections.Single().SectionName, ArmedCursor);
                 await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(ArmedCursor));
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new LinkCapacityFrame(0));
                 await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0));
             }
         }
@@ -95,7 +156,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     }
 
     [TestMethod]
-    [DataRow("MissingReady", "ScanProgress or ScanReady")]
+    [DataRow("MissingReady", "ScanProgress, LinkCapacity, LinkBatch or ScanReady")]
     [DataRow("MissingCursor", "Cursor")]
     [DataRow("RepeatedReady", "ScanCompleted or CatchUpLost")]
     [DataRow("ErrorAfterReady", "scan failed after ready")]
@@ -119,6 +180,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
             }
             else
             {
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new LinkCapacityFrame(0));
                 await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0));
             }
 
@@ -160,6 +222,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
     {
         broker.WriteSection(sectionName, ArmedCursor);
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(ArmedCursor));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new LinkCapacityFrame(0));
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(skippedRecordCount));
         await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanCompletedFrame());
     }

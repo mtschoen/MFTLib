@@ -24,9 +24,32 @@ public class MftBlockCapacityTests
     {
         var volumeInformation = new NtfsVolumeInformation(1_000_000L * 1024, 1024);
 
-        var capacities = MftBlockCapacity.Plan(volumeInformation, new BlockCapacities(0, 2_500_000, 0, 0));
+        var capacities = MftBlockCapacity.Plan(volumeInformation, new BlockCapacities(0, 2_500_000, 0, 0, 17));
 
-        Assert.AreEqual(new BlockCapacities(1_250_000, 2_500_000, 30_003_200, 156_250, 250_000), capacities);
+        Assert.AreEqual(new BlockCapacities(1_250_000, 2_500_000, 30_003_200, 156_250), capacities);
+    }
+
+    [TestMethod]
+    public void Plan_ANewScanReservesNoLinkRows()
+    {
+        var volumeInformation = new NtfsVolumeInformation(1_000_000L * 1024, 1024);
+
+        var capacities = MftBlockCapacity.Plan(volumeInformation, default);
+
+        Assert.AreEqual(0u, capacities.LinkCapacity);
+    }
+
+    [TestMethod]
+    public void Plan_MftReplacementDropsTheInheritedLinkMinimum()
+    {
+        var volumeInformation = new NtfsVolumeInformation(1_000_000L * 1024, 1024);
+        var inherited = new BlockCapacities(0, 0, 0, 0, 8194);
+
+        var capacities = MftBlockCapacity.Plan(volumeInformation, inherited);
+
+        Assert.AreEqual(0u, capacities.LinkCapacity);
+        Assert.AreEqual(8194u, BlockLayout.PlanCapacities(100, inherited).LinkCapacity,
+            "Watch-copy planning retains its independent link minimum.");
     }
 
     [TestMethod]

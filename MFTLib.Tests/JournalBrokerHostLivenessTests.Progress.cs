@@ -1,8 +1,8 @@
 using System.Runtime.Versioning;
 using MFTLib.Index;
+using Microsoft.Extensions.Time.Testing;
 using MFTLib.Tests.TestSupport;
 using MFTLibTestExtensions;
-using Microsoft.Extensions.Time.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MFTLib.Tests;
@@ -144,7 +144,7 @@ public partial class JournalBrokerHostLivenessTests
             var flushes = Enumerable.Range(0, checked((int)ranges)).Select(_ => new TestGate()).ToArray();
             await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host:
                 liveness.Host(scanVolume: (_, _, _, _, _, _) => [[new MftRecord(5, 5, new MftRecordFields(3), ".")]]),
-                blockSectionWriter: new GatedFlushWriter(flushes, liveness.Clock, TestContext.CancellationToken));
+                blockSectionWriter: new GatedFlushWriter(flushes, TestContext.CancellationToken));
             try
             {
                 var pipe = await harness.OpenScanChannelAsync('C', sectionName);
@@ -181,9 +181,9 @@ public partial class JournalBrokerHostLivenessTests
     }
 
     [SupportedOSPlatform("windows")]
-    sealed class GatedFlushWriter(TestGate[] ranges, TimeProvider clock, CancellationToken testToken) : IBlockSectionWriter
+    sealed class GatedFlushWriter(TestGate[] ranges, CancellationToken testToken) : IBlockSectionWriter
     {
-        readonly RealBlockSectionWriter _inner = new(clock);
+        readonly RealBlockSectionWriter _inner = new();
 
         public BlockWriteResult Write(BlockSectionTarget target, UsnJournalCursor cursor,
             IMftSliceSource source, MftScanOptions scanOptions,
@@ -193,7 +193,10 @@ public partial class JournalBrokerHostLivenessTests
             // Deliberately omit intermediate progress frames: only operation progress
             // may keep this scenario alive while the real block is flushed.
             return _inner.Write(target, cursor, source, scanOptions,
-                new BlockWriteReporting(null, new GatedFlushReporter(reporting.Operation, ranges, testToken)),
+                new BlockWriteReporting(null, new GatedFlushReporter(reporting.Operation, ranges, testToken))
+                {
+                    LinkFrames = new DiscardLinkFrames()
+                },
                 cancellationToken);
         }
     }

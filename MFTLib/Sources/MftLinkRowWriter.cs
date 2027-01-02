@@ -4,59 +4,154 @@ using MFTLib.NativeInterop;
 namespace MFTLib;
 
 /// <summary>
-///     Hands the further names of one scan to its <see cref="IMftLinkRowSink" />, once their files' rows are complete.
-///     The names a base record holds arrive with its entry, before the extension data sizes, so they are held until
-///     those are applied. A name is kept only for a row in use under the same sequence number: an extension record can
-///     outlive the file it was written for, and a freed row keeps one name.
+///     Holds the further names of one scan until their files' rows are complete, then counts and emits them through
+///     one acceptance loop. A name is kept only for a row in use under the same sequence number: an extension record
+///     can outlive the file it was written for, and a freed row keeps one name.
 /// </summary>
-sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpRecordValidation? dumpValidation,
+sealed class MftLinkRowWriter(BlockWriter writer, MftDumpRecordValidation? dumpValidation,
     ScanWindow? window, ISourceOperationReporter? operation, CancellationToken cancellationToken)
     : IDisposable
 {
     const string StringOutsidePoolMessage = "Native MFT link string offset is outside its pool";
 
-    readonly List<MftParsedSlice> _held = [];
-    bool _sizesApplied;
+    readonly List<(MftParsedSlice Slice, bool FromExtension)> _held = [];
+    readonly Dictionary<uint, List<FileLinkName>> _names = [];
+    readonly HashSet<uint> _suppressed = [];
+    readonly Dictionary<uint, List<FileLinkName>> _replacementLinks = [];
+    uint _acceptedCount;
+    bool _preflighted;
 
-    /// <summary>Names skipped and counted: empty, under a parent past 32 bits, or refused by the sink.</summary>
+    /// <summary>Names the preflight rejected: empty, under an invalid parent, or without a current file row.</summary>
     internal long SkippedCount { get; private set; }
 
-    /// <summary>Takes ownership of a link slice that arrived before the sizes were applied; false after that.</summary>
-    internal bool Hold(MftParsedSlice slice)
-    {
-        if (_sizesApplied)
-        {
-            return false;
-        }
+    /// <summary>Accepted names the emission sink refused.</summary>
+    internal long WriteSkippedCount { get; private set; }
 
-        _held.Add(slice);
-        return true;
+    /// <summary>Takes ownership of one link slice until preflight and emission have both finished.</summary>
+    internal void Hold(MftParsedSlice slice, bool fromExtension)
+    {
+        _held.Add((slice, fromExtension));
     }
 
-    /// <summary>Writes the held slices, now that the sizes are applied, and holds no more.</summary>
-    /// <returns>True when the name regions need a larger block.</returns>
-    internal bool WriteHeld()
+    internal uint AcceptedCount => (uint)(_acceptedCount - _suppressed.Sum(record => _names.GetValueOrDefault(record)?.Count ?? 0) +
+        _replacementLinks.Values.Sum(names => names.Count));
+
+    internal bool HasLinks(uint record) => _names.GetValueOrDefault(record)?.Count > 0;
+
+    internal IReadOnlyList<FileLinkName> NamesOf(uint record) => _names.GetValueOrDefault(record) ?? [];
+
+    internal void Replace(uint record, IReadOnlyList<FileLinkName> names)
     {
-        _sizesApplied = true;
-        foreach (var slice in _held)
+        _suppressed.Add(record);
+        _replacementLinks[record] = names.Count < 2 ? [] : [.. names.Skip(1)];
+    }
+
+    /// <summary>Counts the links the production sink will accept without interning names or writing link rows.</summary>
+    internal uint Preflight()
+    {
+        if (_preflighted)
+        {
+            throw new InvalidOperationException("The scan link preflight has already run.");
+        }
+
+        uint accepted = 0;
+        foreach (var (slice, fromExtension) in _held)
         {
             operation?.Processing(MftBlockRowWriter.WriteStep);
-            if (Write(slice, fromExtension: false))
+            using var access = writer.Block.TakeAccess();
+            Process(slice, fromExtension, access, (_, _, in link, name) =>
+            {
+                accepted++;
+                if (window is not null)
+                {
+                    if (!_names.TryGetValue(link.RecordNumber, out var names))
+                    {
+                        names = [];
+                        _names.Add(link.RecordNumber, names);
+                    }
+
+                    names.Add(new FileLinkName(link.ParentRecordNumber, name.ToString()));
+                }
+
+                return WriteRefusal.None;
+            });
+        }
+
+        _acceptedCount = accepted;
+        _preflighted = true;
+        return AcceptedCount;
+    }
+
+    /// <summary>Extends the block once to the preflight plan, then emits every accepted link.</summary>
+    /// <returns>True when a name region needs a larger block.</returns>
+    internal bool Finalize(IMftLinkRowSink sink)
+    {
+        if (!_preflighted)
+        {
+            Preflight();
+        }
+
+        writer.Block.ExtendLinkCapacity(LinkLayout.PlanScanCapacity(AcceptedCount, writer.Block.SlotCapacity));
+        return Write(sink);
+    }
+
+    /// <summary>Emits the preflighted links through the sink.</summary>
+    /// <returns>True when a name region needs a larger block.</returns>
+    internal bool Write(IMftLinkRowSink sink)
+    {
+        if (!_preflighted)
+        {
+            throw new InvalidOperationException("The scan link preflight must run before emission.");
+        }
+
+        foreach (var (slice, fromExtension) in _held)
+        {
+            operation?.Processing(MftBlockRowWriter.WriteStep);
+            using var access = writer.Block.TakeAccess();
+            var stop = Process(slice, fromExtension, access, (rowWriter, scope, in link, name) =>
+                sink.TryAddLink(rowWriter, scope, in link, name));
+            if (stop)
             {
                 return true;
             }
         }
 
-        Dispose();
+        if (_replacementLinks.Count > 0)
+        {
+            using var access = writer.Block.TakeAccess();
+            foreach (var (record, names) in _replacementLinks)
+            {
+                var sequence = writer.Block.FileSequenceAt(record);
+                foreach (var name in names)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var link = new MftScannedLink(record, sequence, (uint)name.ParentRecordNumber);
+                    var refusal = sink.TryAddLink(writer, access, in link, name.Name);
+                    if (refusal == WriteRefusal.None)
+                    {
+                        continue;
+                    }
+
+                    WriteSkippedCount++;
+                    writer.MarkCapacityExhausted();
+                    if (refusal == WriteRefusal.Links)
+                    {
+                        throw new InvalidOperationException("The scan link capacity did not fit its accepted links.");
+                    }
+
+                    if (writer.NameRegionsNeedGrowth)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
         return false;
     }
 
-    /// <summary>Hands one slice's links to the sink.</summary>
-    /// <returns>True when the name regions need a larger block, so the scan stops.</returns>
-    /// <exception cref="InvalidDataException">A dump check failed, or a link's name lies outside its pool.</exception>
-    internal unsafe bool Write(MftParsedSlice slice, bool fromExtension)
+    unsafe bool Process(MftParsedSlice slice, bool fromExtension, BlockAccessScope access, LinkAcceptor accept)
     {
-        using var access = writer.Block.TakeAccess();
         var poolUnits = (ulong)slice.StringUnits;
         fixed (byte* table = slice.Links)
         fixed (char* pool = slice.Strings)
@@ -72,7 +167,7 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
                     throw new InvalidDataException(StringOutsidePoolMessage);
                 }
 
-                if (!HasRow(link.RecordNumber, link.SequenceNumber))
+                if (_suppressed.Contains((uint)link.RecordNumber) || !HasRow(link.RecordNumber, link.SequenceNumber))
                 {
                     continue;
                 }
@@ -81,24 +176,35 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
                 {
                     window?.NoteExtension((uint)link.RecordNumber);
                 }
+
                 dumpValidation?.CheckParent(link.ParentRecordNumber);
                 if (link.ParentRecordNumber >= writer.Block.RowCount || stringLength == 0 ||
                     writer.Block.RowAt((uint)link.ParentRecordNumber) is not { IsLive: true, IsDirectory: true })
                 {
-                    SkippedCount++;
+                    if (!_preflighted)
+                    {
+                        SkippedCount++;
+                    }
+
                     continue;
                 }
 
                 var scanned = new MftScannedLink((uint)link.RecordNumber, link.SequenceNumber,
                     (uint)link.ParentRecordNumber);
                 var name = new ReadOnlySpan<char>(pool + stringOffset, stringLength);
-                if (sink.TryAddLink(writer, access, in scanned, name) == WriteRefusal.None)
+                var refusal = accept(writer, access, in scanned, name);
+                if (refusal == WriteRefusal.None)
                 {
                     continue;
                 }
 
-                SkippedCount++;
+                WriteSkippedCount++;
                 writer.MarkCapacityExhausted();
+                if (refusal == WriteRefusal.Links)
+                {
+                    throw new InvalidOperationException("The scan link capacity did not fit its accepted links.");
+                }
+
                 if (writer.NameRegionsNeedGrowth)
                 {
                     return true;
@@ -112,7 +218,7 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
     /// <summary>Returns the arrays of the held slices.</summary>
     public void Dispose()
     {
-        foreach (var slice in _held)
+        foreach (var (slice, _) in _held)
         {
             slice.Return();
         }
@@ -133,4 +239,7 @@ sealed class MftLinkRowWriter(BlockWriter writer, IMftLinkRowSink sink, MftDumpR
         return (flags & (RowFlags.InUse | RowFlags.Tombstone)) == RowFlags.InUse &&
                block.FileSequenceAt((uint)recordNumber) == sequenceNumber;
     }
+
+    delegate WriteRefusal LinkAcceptor(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
+        ReadOnlySpan<char> name);
 }

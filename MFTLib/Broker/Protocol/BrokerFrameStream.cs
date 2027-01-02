@@ -15,7 +15,8 @@ static class BrokerFrameStream
     // count) past 1 MiB, and one answer is at most one MFT record. A watch batch from the native
     // source is one 64 KiB read; a wire entry (46 fixed bytes plus its UTF-16 name) is smaller than
     // the native USN_RECORD_V2 it was read from (60 fixed bytes plus the name, 8-byte aligned), so
-    // such a JournalBatch is under 64 KiB plus its 21-byte header. ArmAndScan carries a
+    // such a JournalBatch is under 64 KiB plus its 21-byte header. A scan LinkBatch is bounded at 1 MiB before framing.
+    // ArmAndScan carries a
     // length-prefixed UTF-16 section name, the include-freed and delete-on-close flags (one byte
     // each) and the 8-byte expected volume serial, far below the limit. Error and
     // Stalled text is cut to 32,768 units. A custom journal source's batch over the limit ends

@@ -191,7 +191,7 @@ public sealed class LinkChangeIdentityTests
         var blockPath = TestBlocks.CanonicalPath(directory.Path, Volume, 0x0BADF00D);
         using (var block = BlockFile.Create(TestBlocks.Options(blockPath, ProducerKind.Mft, slotCapacity: 32,
                    namePoolCapacity: 1 << 16, nameEntryCapacity: 256, rootRow: RootRecord, deltaCapacity: 256,
-                   linkCapacity: 8) with
+                   linkCapacity: 0) with
         {
             ScanShape = SyntheticScanShape.Default(ProducerKind.Mft)
         }))

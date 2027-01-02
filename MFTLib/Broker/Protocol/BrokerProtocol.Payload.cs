@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 using MFTLib.Index;
 
@@ -86,6 +87,12 @@ static partial class BrokerProtocol
             return this;
         }
 
+        public void Utf16Units(string value)
+        {
+            Int32(value.Length * sizeof(char));
+            _payload.Write(MemoryMarshal.AsBytes(value.AsSpan()));
+        }
+
         public PayloadWriter Volume(VolumeKey volume)
         {
             BinaryPrimitives.WriteUInt16LittleEndian(_payload.GetSpan(2), volume.Letter);
@@ -96,6 +103,18 @@ static partial class BrokerProtocol
         public PayloadWriter Cursor(UsnJournalCursor cursor)
         {
             return UInt64(cursor.JournalIdentifier).Int64(cursor.NextUsn);
+        }
+
+        public PayloadWriter ScannedLink(MftScannedLink link)
+        {
+            return UInt32(link.RecordNumber).UInt32(link.ParentRecordNumber).UInt16(link.SequenceNumber);
+        }
+
+        PayloadWriter UInt16(ushort value)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(_payload.GetSpan(2), value);
+            _payload.Advance(2);
+            return this;
         }
 
         public void Entry(UsnJournalEntry entry)
@@ -192,6 +211,17 @@ static partial class BrokerProtocol
             return Encoding.Unicode.GetString(Take(Length()));
         }
 
+        public string Utf16Units()
+        {
+            var bytes = Length();
+            if ((bytes & 1) != 0)
+            {
+                throw new InvalidDataException("Broker link name has an odd UTF-16 byte count.");
+            }
+
+            return new string(MemoryMarshal.Cast<byte, char>(Take(bytes)));
+        }
+
         public VolumeKey Volume()
         {
             var character = (char)BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
@@ -225,6 +255,16 @@ static partial class BrokerProtocol
         }
 
         public int EntryCount() => Count(EntryFixedBytes);
+
+        public int LinkCount() => Count(14);
+
+        public MftScannedLink ScannedLink()
+        {
+            var recordNumber = UInt32();
+            var parentRecordNumber = UInt32();
+            var sequenceNumber = BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
+            return new MftScannedLink(recordNumber, sequenceNumber, parentRecordNumber);
+        }
 
         public int InlineContentRequestCount() => Count(InlineContentRequestBytes);
 

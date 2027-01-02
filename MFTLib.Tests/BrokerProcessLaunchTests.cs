@@ -226,7 +226,7 @@ public class BrokerProcessLaunchTests
                 }, new FakeTimeProvider());
                 await host.ServeAsync(pipe, (driveName, volumeToken) => DefaultElevatedEntryRunner.ConnectVolumePipeAsync(
                 driveName, BrokerLiveness.ElevatedConnectTimeout, new FakeTimeProvider(), volumeToken),
-                    new RealBlockSectionWriter(new FakeTimeProvider()), CancellationToken.None);
+                    new RealBlockSectionWriter(), CancellationToken.None);
             }, TestContext.CancellationToken);
             return true;
         });
@@ -256,7 +256,8 @@ public class BrokerProcessLaunchTests
             // The host flushed the data through its own view; the client commits the file, then marks the block.
             FlushRecorder.Flush[] expected = deleteOnClose
                 ? []
-                : [FlushRecorder.Flush.OfFile(flagSet: false), FlushRecorder.Flush.OfCompleteHeader];
+                : [new FlushRecorder.Flush(0, block.Length, false), FlushRecorder.Flush.OfFile(flagSet: false),
+                    FlushRecorder.Flush.OfCompleteHeader];
             Assert.AreSequenceEqual(expected, clientFlushes!.Flushes);
         }
         finally

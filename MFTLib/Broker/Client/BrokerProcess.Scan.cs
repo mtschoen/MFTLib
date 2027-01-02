@@ -70,16 +70,9 @@ sealed partial class BrokerProcess
         var channel = await OpenChannelAsync(volume, new ArmAndScanFrame(section.SectionName, options.IncludeFreed, section.Block.DeletesOnClose, section.Block.Header.VolumeSerial), cancellationToken).ConfigureAwait(false);
 
         await using var ownedChannel = channel.ConfigureAwait(false);
-        var collector = new ScanFrames(channel, progress);
+        var collector = new ScanFrames(channel, section.Block, _timeProvider, progress);
         var armed = await collector.ReadArmedCursorAsync(cancellationToken).ConfigureAwait(false);
-        var ready = await collector.ReadToScanReadyAsync(cancellationToken).ConfigureAwait(false);
-
-        // The host cannot commit the file under a section it opened by name, so it leaves a cached block flushed but
-        // incomplete. The client owns the backing file for the lifetime of the block.
-        if (section.Block.FlushesOnCompletion)
-        {
-            await Task.Run(section.Block.CommitAndMarkComplete, cancellationToken).ConfigureAwait(false);
-        }
+        var ready = await collector.ReadToScanReadyAsync(armed, cancellationToken).ConfigureAwait(false);
 
         // The section is written: unpublish its name. The block's own view keeps it mapped.
         section.Lifetime.Release();
@@ -107,13 +100,18 @@ sealed partial class BrokerProcess
         }
     }
 
-    // Reads one scan channel in its only order: Cursor, ScanProgress*, ScanReady, then ScanCompleted
-    // or CatchUpLost, then EOF. Heartbeats may arrive anywhere and are skipped. An Error frame fails
+    // Reads Cursor, then LinkCapacity, LinkBatch and Scanning progress in their valid interleavings. ScanReady triggers
+    // client-local Indexing and the actual posting build, which finishes before ready handling returns.
+    // Heartbeats may arrive anywhere and are skipped. An Error frame fails
     // the scan with the host's message; any other frame out of order, or EOF before the terminal
     // frame, is a lost channel.
-    sealed class ScanFrames(BrokerVolumeChannel channel, IProgress<BlockWriteProgress>? progress)
+    sealed class ScanFrames(BrokerVolumeChannel channel, BlockFile block, TimeProvider timeProvider,
+        IProgress<BlockWriteProgress>? progress)
     {
         readonly BrokerChannelFrames _frames = new(channel, "scan");
+        readonly BlockWriter _writer = new(block);
+        bool _capacityRead;
+        long _writeSkipped;
 
         public async Task<UsnJournalCursor> ReadArmedCursorAsync(CancellationToken cancellationToken)
         {
@@ -121,23 +119,77 @@ sealed partial class BrokerProcess
             return frame is CursorFrame cursor ? cursor.Cursor : throw _frames.OutOfOrder(frame, "Cursor");
         }
 
-        public async Task<ScanReadyFrame> ReadToScanReadyAsync(CancellationToken cancellationToken)
+        public async Task<ScanReadyFrame> ReadToScanReadyAsync(UsnJournalCursor armed, CancellationToken cancellationToken)
         {
             while (true)
             {
                 var frame = await _frames.ReadAsync("ScanReady", cancellationToken).ConfigureAwait(false);
                 switch (frame)
                 {
-                    case ScanProgressFrame scanProgress:
+                    case ScanProgressFrame scanProgress when scanProgress.Progress.Phase == BlockScanPhase.Scanning:
                         progress?.Report(scanProgress.Progress);
                         break;
 
-                    case ScanReadyFrame ready:
-                        return ready;
+                    case ScanProgressFrame:
+                        break;
+
+                    case LinkCapacityFrame capacity when !_capacityRead:
+                        if (!block.TryAdoptPublishedCursors(block.Header))
+                        {
+                            throw new InvalidDataException("The broker's base-row cursors do not fit the client block.");
+                        }
+
+                        block.ExtendLinkCapacity(capacity.Capacity);
+                        _capacityRead = true;
+                        break;
+
+                    case LinkBatchFrame batch when _capacityRead:
+                        WriteBatch(batch, cancellationToken);
+                        break;
+
+                    case ScanReadyFrame ready when _capacityRead:
+                        _writer.SetJournalCursor(armed);
+                        if (!_writer.NameRegionsNeedGrowth)
+                        {
+                            progress?.Report(BlockWriteProgress.Indexing);
+                        }
+
+                        await Task.Run(
+                            () => _writer.Complete(timeProvider.GetUtcNow().UtcDateTime, null,
+                                buildPostings: !_writer.NameRegionsNeedGrowth, cancellationToken: cancellationToken),
+                            cancellationToken).ConfigureAwait(false);
+                        return new ScanReadyFrame(ready.SkippedRecordCount + _writeSkipped);
 
                     default:
-                        throw _frames.OutOfOrder(frame, "ScanProgress or ScanReady");
+                        throw _frames.OutOfOrder(frame, "ScanProgress, LinkCapacity, LinkBatch or ScanReady");
                 }
+            }
+        }
+
+        void WriteBatch(LinkBatchFrame batch, CancellationToken cancellationToken)
+        {
+            if (_writer.NameRegionsNeedGrowth)
+            {
+                return;
+            }
+
+            using var access = block.TakeAccess();
+            foreach (var (link, name) in batch.Links.Zip(batch.Names))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var refusal = MftBlockLinkSink.Instance.TryAddLink(_writer, access, in link, name);
+                if (refusal == WriteRefusal.None)
+                {
+                    continue;
+                }
+
+                if (refusal == WriteRefusal.Links)
+                {
+                    throw new InvalidOperationException("The broker sent more links than its capacity frame planned.");
+                }
+
+                _writeSkipped++;
+                _writer.MarkCapacityExhausted();
             }
         }
 

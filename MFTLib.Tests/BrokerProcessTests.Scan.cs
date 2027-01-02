@@ -100,7 +100,7 @@ public partial class BrokerProcessTests
     {
         var lost = await ScanScriptedAsync(
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0)),
+            pipe => WriteReadyAsync(pipe),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
                 frame: new CatchUpLostFrame(TrimmedLoss())),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanCompletedFrame()));
@@ -114,7 +114,7 @@ public partial class BrokerProcessTests
     {
         var lost = await ScanScriptedAsync(
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0)),
+            pipe => WriteReadyAsync(pipe),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
                 frame: new JournalBatchFrame(Armed, [])));
 
@@ -130,7 +130,7 @@ public partial class BrokerProcessTests
     {
         var lost = await ScanScriptedAsync(
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0)),
+            pipe => WriteReadyAsync(pipe),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanCompletedFrame()),
             pipe => WriteRawAsync(pipe, [10, 0, 0, 0, (byte)BrokerFrameKind.Heartbeat]));
 
@@ -143,7 +143,7 @@ public partial class BrokerProcessTests
     {
         var lost = await ScanScriptedAsync(
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new CursorFrame(Armed)),
-            pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanReadyFrame(0)),
+            pipe => WriteReadyAsync(pipe),
             pipe => HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe, frame: new ScanCompletedFrame()),
             pipe => WriteRawAsync(pipe, BitConverter.GetBytes(0)));
 
@@ -397,6 +397,14 @@ public partial class BrokerProcessTests
         var lost = await Assert.ThrowsExactlyAsync<BrokerChannelLostException>(() => scan);
         AssertSectionReleased(broker.Sections.Single());
         return lost;
+    }
+
+    async Task WriteReadyAsync(Stream pipe, long skippedRecordCount = 0)
+    {
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: new LinkCapacityFrame(0));
+        await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: pipe,
+            frame: new ScanReadyFrame(skippedRecordCount));
     }
 
     static async Task WriteRawAsync(Stream pipe, byte[] bytes)

@@ -110,7 +110,7 @@ public sealed class MftFileLayoutTests
         var queries = mounted.LinkQueries;
         using var volume = FakeVolumeHandle.OpenVolume('T', out _);
         using var stream = volume.OpenSliceStream(null, null, new MftScanOptions(), CancellationToken.None);
-        using var block = TestBlocks.Create(producer: ProducerKind.Mft, rootRow: 5, linkCapacity: 4);
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, rootRow: 5);
         var writer = new BlockWriter(block);
         var data = new RowColumns(5, RowFlags.InUse, 32, 101, DateTime.UnixEpoch.Ticks, 1);
         Assert.AreEqual(WriteRefusal.None, writer.TryWriteRow(5, ".", data with { Flags = RowFlags.InUse | RowFlags.Directory }));
@@ -126,15 +126,18 @@ public sealed class MftFileLayoutTests
                     armed with { NextUsn = 300 })
         };
         var window = new ScanWindow('T', armed, journal, stream, new RecordingOperationReporter(), CancellationToken.None);
+        using var links = new MftLinkRowWriter(writer, null, window, null, CancellationToken.None);
+        links.Preflight();
         if (matchingDelete)
         {
-            Assert.AreEqual(0L, window.Restore(writer));
+            Assert.AreEqual(0L, window.Restore(writer, links));
+            links.Finalize(MftBlockLinkSink.Instance);
             Assert.IsTrue(writer.TryFindFileRow(9, 5, "removed", out var link));
             Assert.AreEqual((ushort)1, block.FileSequenceAt(link));
         }
         else
         {
-            var error = Assert.ThrowsExactly<InvalidDataException>(() => window.Restore(writer));
+            var error = Assert.ThrowsExactly<InvalidDataException>(() => window.Restore(writer, links));
             Assert.Contains("0x0001000000000009", error.Message);
             Assert.Contains("0x0005000000000009", error.Message);
             Assert.Contains("no matching journal delete", error.Message);

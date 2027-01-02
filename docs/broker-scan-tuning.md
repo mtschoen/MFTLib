@@ -16,10 +16,11 @@ shape and minimum capacities from it.
 65,536 when information is absent or smaller. Slot capacity adds 25 percent or
 65,536 rows, whichever is larger. The name pool reserves 24 bytes per slot, at
 least one mebibyte, rounded up to a page. Name entries are one per slot up to
-2,000,000 slots and one per five slots beyond that. If a scan exhausts name entries
+2,000,000 slots and one per five slots beyond that. A scan starts with no link region; the accepted-link preflight plans
+its final capacity once, and the client extends its mapping before writing the link batches. If a scan exhausts name entries
 or the name pool and the exhausted region can grow, that attempt skips the posting
 build and its `Indexing` sample. The producer retries with more space. A retry that
-fits builds postings and reports `Indexing`. A block published with the capacity-exhausted
+fits builds postings on the client and reports `Indexing`. A block published with the capacity-exhausted
 flag, from row exhaustion or a region at its limit, also builds postings and reports
 `Indexing`. Treat its skipped records as a reason to rescan.
 

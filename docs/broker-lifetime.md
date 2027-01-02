@@ -133,14 +133,16 @@ session, the connection fails with `ObjectDisposedException`. A failed scan reco
 
 ## Scan protocol
 
-The producer queries MFT sizing, creates the client-owned block section and opens
+The producer queries MFT sizing, creates the client-owned block section with no link region and opens
 a scan channel. The host captures the journal cursor, opens the section, validates
 a private copy of its header against the mapped length and fails the request with
 an `Error` frame when the layout disagrees ([MFT blocks](index-format.md#mft-blocks)
-lists the checks), scans MFT records into the shared block using only that copy's
-geometry, restores link names at the armed position, builds its postings and flushes it, then reads the journal from the armed cursor
-to the catch-up target in bounded chunks, retaining none of those entries. It reports successful
-catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
+lists the checks), scans MFT record rows into the shared block using only that copy's
+geometry, preflights the accepted links and restores names at the armed position. It sends the final link capacity and
+bounded link batches, flushes the base block, then reads the journal from the armed cursor
+to the catch-up target in bounded chunks, retaining none of those entries. The client adopts base cursors, extends its own mapping once,
+writes link rows, builds postings and completes the block before returning from `ScanReady` handling.
+The host reports successful catch-up or a proven catch-up loss. [Checkpoint loss](checkpoint-loss.md)
 defines proof and recovery; [scan sizing](broker-scan-tuning.md#sizing-the-block)
 defines the volume query and capacity planning.
 
@@ -176,29 +178,28 @@ side of the target once. The target stays on the host and no frame carries it. A
 failed catch-up, classified like a failed read. `CaughtUp` and `WaitForCatchUpAsync` are unrelated to this
 target: they follow the tip the host queries when the watch starts.
 
-The broker-internal scan result carries the completed block, independently received armed cursor and optional `CatchUpLoss`. The producer checks the published cursors against the block's bounds and the journal position against the armed cursor. A name-capacity retry runs the shared validator before discarding its candidate; the index runs that validator on the final block before adoption. Both paths check row count, header validity, producer kind, cache tag and scan shape. Rejection closes and deletes the block under the caller's ownership, so a later open cannot warm-start it. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching.
+The broker-internal scan result carries the client-completed block, independently received armed cursor and optional `CatchUpLoss`. The producer checks the published cursors against the block's bounds and the journal position against the armed cursor. A name-capacity retry runs the shared validator before discarding its candidate; the index runs that validator on the final block before adoption. Both paths check row count, header validity, producer kind, cache tag and scan shape. Rejection closes and deletes the block under the caller's ownership, so a later open cannot warm-start it. A link-capacity refusal after the accepted preflight is an internal error, not a retry. The index-facing result carries the block, skipped record count and optional loss; the header supplies the durable cursor used to start watching.
 
 `RootStatus` exposes the block's row and skipped counts and, after proven loss, `RootWatchStatus.CheckpointLoss`. Proven loss still returns the completed block. `BrokerScanResult` carries the block, skipped record count, armed cursor and proven catch-up loss; row count and name-pool size are in the header. The section writer returns row count, name-pool usage and skipped record count; capacity exhaustion is read from the block header. The watch replays the scan window and anything after it, provided those entries are still retained when watching starts. A loss after scanning is reported by the watch.
 
-Frames are `Cursor`, zero or more `ScanProgress` (`Scanning` samples, then one `Indexing` sample once every row is written, except that a scan sends none when its name entries or name pool ran out and a larger region exists to retry with, because it is re-run; a flagged block that ran out of rows or sits at its region limit is not re-run and still sends one, so the sample signals posting construction, not that the block is adopted), `ScanReady` (skipped record count), then one terminal frame: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure.
+Frames begin with `Cursor`, then `LinkCapacity` (final capacity `u32`), `LinkBatch` and `ScanProgress` may interleave while the independent progress pump runs. `ScanReady` carries the skipped record count and triggers the client-local `Indexing` sample and actual posting build. The client finishes that work before returning from ready handling. A discarded attempt emits no `Indexing`; a successful attempt emits it even when row exhaustion or a region limit prevents a retry, so the sample signals client posting construction, not that the block is adopted. One terminal frame follows: payload-free `ScanCompleted` for successful catch-up or `CatchUpLost` with the journal facts of proven loss. Each batch is at most 1 MiB before framing and carries a count followed by record number `u32`, parent record number `u32`, sequence number `u16` and a length-prefixed UTF-16 name for each link. Catch-up entries stay on the host. `Error` replaces any of these frames, including an unproven catch-up failure. Capacity or batch loss, cancellation and extension failure discard the incomplete block; name-entry or name-pool exhaustion retains the existing rescan retry.
 
-When postings will be built, `Indexing` starts before posting construction. The host finishes the block, disposes
-its view and releases its parse registration before `ScanReady`. The client then
-releases the section name and waits for catch-up, the terminal frame and channel EOF
-before returning the block. A cached block (`ArmAndScan` delete-on-close byte 0) is
-explicitly flushed by the host and left incomplete, and its view disposal flushes the view again, before `ScanReady`.
-The host opened the section by name and has no handle to the file, so it cannot commit it. The client holds the file:
-on `ScanReady` it commits the file with `FlushFileBuffers`, sets the complete flag and flushes the
-header page ([index format](index-format.md)). It then closes only the named section handle.
-The mapped block retains its backing file through the watch's boot and clean-close commits. The host's
-catch-up runs meanwhile. A client killed or a power loss before the flag is written leaves an incomplete file, which the
-next open rejects and scans again; a failed commit fails the scan. An
-uncached block (byte 1) is never read back from disk, so the host marks it complete itself, skips the explicit
-flush and unmaps its view without `FlushViewOfFile`: a writable
+When postings will be built, `ScanReady` triggers the client to emit `Indexing` immediately before building them. The host's own earlier progress sample is not forwarded as the client-local signal. The host flushes its base block,
+disposes its older, smaller view and releases its parse registration before `ScanReady`. The client has already extended
+its mapping while that older view was open and written every link batch; on `ScanReady` it builds postings, completes the block and returns from ready handling.
+It then releases the section name and waits for catch-up, the terminal frame and channel EOF before returning the block.
+A cached block (`ArmAndScan` delete-on-close byte 0) is explicitly flushed by the host and left incomplete.
+The host opened the section by name and has no handle to the file, so it cannot extend or commit it. The client holds the file
+through its mapping owner, including while the broker's older view is open: on `ScanReady` it commits the file with
+`FlushFileBuffers`, sets the complete flag and flushes the header page ([index format](index-format.md)). It then closes only
+the named section handle, not the backing file. The mapped block retains its backing file through the watch's boot and
+clean-close commits. The host's catch-up runs meanwhile. A client killed or a power loss before the flag is written leaves
+an incomplete file, which the next open rejects and scans again; a failed extend or commit fails the scan. An uncached block
+(byte 1) is never read back from disk, so the client marks it complete without a file flush. A writable
 `MemoryMappedViewAccessor.Dispose` flushes the whole view synchronously, so
 `BlockFile.Dispose` disposes the view handle alone for a delete-on-close block, in
 the broker and in process, and the lazy writer owns the dirty pages. Completion
-measurements must include that disposal.
+measurements must include client posting construction and that disposal.
 Temporary timing instrumentation must not throw into either endpoint's scan path;
 a process-local lock does not serialize two processes appending to the same file.
 

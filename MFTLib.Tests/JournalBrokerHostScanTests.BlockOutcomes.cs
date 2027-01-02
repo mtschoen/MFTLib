@@ -10,6 +10,17 @@ namespace MFTLib.Tests;
 
 public partial class JournalBrokerHostScanTests
 {
+    sealed class RecordingLinkFrames : IBlockScanFrameSink
+    {
+        internal uint PlannedCapacity { get; private set; }
+
+        internal List<LinkBatchFrame> Batches { get; } = [];
+
+        public void Capacity(uint capacity) => PlannedCapacity = capacity;
+
+        public void Batch(MftScannedLink[] links, string[] names) => Batches.Add(new LinkBatchFrame(links, names));
+    }
+
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
@@ -29,14 +40,29 @@ public partial class JournalBrokerHostScanTests
             using var source = RowWriting.Source(
                 [[new MftRecord(5, 5, new MftRecordFields(3), "."),
                     new MftRecord(100, 5, new MftRecordFields(1, FileAttributes.Normal, 2048), "nöte.txt")]]);
-            var written = new RealBlockSectionWriter(new FakeTimeProvider()).Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), cursor, source,
-                new MftScanOptions(), default, CancellationToken.None);
+            var frames = new RecordingLinkFrames();
+            var written = new RealBlockSectionWriter().Write(new BlockSectionTarget(sectionName, DeleteOnClose: false), cursor, source,
+                new MftScanOptions(), new BlockWriteReporting(null, null) { LinkFrames = frames }, CancellationToken.None);
 
             Assert.AreEqual(101L, written.RowCount);
             Assert.AreEqual(18L, written.NamePoolUsedBytes);
             Assert.AreEqual(0L, written.SkippedRecordCount);
             Assert.IsFalse(block.Header.IsComplete, "the host leaves a flushed block for the client to mark");
-            block.CommitAndMarkComplete();
+            block.ExtendLinkCapacity(frames.PlannedCapacity);
+            var clientWriter = new BlockWriter(block);
+            using (var access = block.TakeAccess())
+            {
+                foreach (var batch in frames.Batches)
+                {
+                    for (var index = 0; index < batch.Links.Length; index++)
+                    {
+                        Assert.AreEqual(WriteRefusal.None, MftBlockLinkSink.Instance.TryAddLink(clientWriter, access,
+                            in batch.Links[index], batch.Names[index]));
+                    }
+                }
+            }
+
+            clientWriter.Complete(DateTime.UnixEpoch, null, cancellationToken: TestContext.CancellationToken);
             Assert.AreEqual(cursor.JournalIdentifier, block.Header.UsnJournalIdentifier);
             Assert.AreEqual(cursor.NextUsn, block.Header.UsnNextUsn);
             var published = block.Header;
@@ -44,6 +70,79 @@ public partial class JournalBrokerHostScanTests
             Assert.IsTrue(block.TryAdoptPublishedCursors(published));
             Assert.AreEqual("nöte.txt", NamePool.ReadRowName(block, 100).ToString());
             Assert.AreEqual(2048L, block.Rows[100].Size);
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [SupportedOSPlatform("windows")]
+    public void RealBlockSectionWriter_LinkBatchesStayBelowTheirBoundAndFinalizeOnTheClient()
+    {
+        using var blockDirectory = new TempDirectory("mftlib-broker-link-batches");
+        var sectionName = NamedBlockSection.BuildSectionName('C');
+        var (block, lifetime) = NamedBlockSection.Create(
+            TestBlocks.Options(Path.Combine(blockDirectory.Path, "block.bin"), ProducerKind.Mft, 128, 4 << 20,
+                nameEntryCapacity: 60000, volumeSerial: 123, rootRow: 5, deleteOnClose: true), sectionName);
+        using (block)
+        using (lifetime)
+        {
+            using var source = new LinkSource(Enumerable.Range(0, 50000)
+                .Select(index => LinkSlice(8, 1, $"alias-{index}")).ToArray());
+            var frames = new RecordingLinkFrames();
+            new RealBlockSectionWriter().Write(new BlockSectionTarget(sectionName, DeleteOnClose: false),
+                new UsnJournalCursor(7, 100), source, new MftScanOptions(),
+                new BlockWriteReporting(null, null) { LinkFrames = frames }, TestContext.CancellationToken);
+
+            Assert.IsGreaterThan(1, frames.Batches.Count);
+            Assert.IsTrue(frames.Batches.All(batch => 4 + batch.Links.Zip(batch.Names)
+                .Sum(pair => 14 + (pair.Second.Length * 2)) <= (1 << 20) + 4));
+            block.ExtendLinkCapacity(frames.PlannedCapacity);
+            var writer = new BlockWriter(block);
+            using (var access = block.TakeAccess())
+            {
+                foreach (var batch in frames.Batches)
+                {
+                    for (var index = 0; index < batch.Links.Length; index++)
+                    {
+                        Assert.AreEqual(WriteRefusal.None, MftBlockLinkSink.Instance.TryAddLink(writer, access,
+                            in batch.Links[index], batch.Names[index]));
+                    }
+                }
+            }
+
+            writer.Complete(DateTime.UnixEpoch, null, cancellationToken: TestContext.CancellationToken);
+            Assert.AreEqual(50000u, block.LinkRowCount);
+            Assert.IsNull(PostingIntegrity.Check(block));
+        }
+    }
+
+    sealed class LinkSource(params MftParsedSlice[] links) : IVolumeScan
+    {
+        public MftRowValidation Validation => MftRowValidation.None;
+
+        public IEnumerable<MftParsedSlice> Slices() =>
+        [
+            MftParsedSlice.Pack([
+                new MftRecord(5, 5, new MftRecordFields(3, 0, 0, 0, 1, 5), "."),
+                new MftRecord(8, 5, new MftRecordFields(1, 0, 0, 0, 1, 5), "file")
+            ]),
+            .. links
+        ];
+
+        public MftSliceCompletion Finish() => new(0, []);
+
+        internal Action? OnQueryLinks { get; set; }
+
+        public FileLayoutResult QueryLinks(ulong reference, CancellationToken token)
+        {
+            OnQueryLinks?.Invoke();
+            return new FileLayoutResult(new FileLinksAnswer(
+                [new FileLinkName(5, "file"), new FileLinkName(5, "alias")], 1010));
+        }
+
+        public void Dispose()
+        {
         }
     }
 
@@ -69,7 +168,7 @@ public partial class JournalBrokerHostScanTests
                 ScanVolume = (_, _, _, _, _, _) => [[ScanRecord(100, "a.txt")]],
                 QueryVolumeInformation = BrokerHostFactory.NoVolumeInformation
             });
-            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: new RealBlockSectionWriter(new FakeTimeProvider()));
+            await using var harness = new HostChannelHarness(cancellationToken: TestContext.CancellationToken, host: host, blockSectionWriter: new RealBlockSectionWriter());
 
             var frames = await ScanFramesAsync(harness, 'C', sectionName);
 

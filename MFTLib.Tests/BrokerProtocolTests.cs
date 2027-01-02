@@ -58,6 +58,11 @@ public partial class BrokerProtocolTests
 
                 break;
 
+            case (LinkBatchFrame expectedLinks, LinkBatchFrame actualLinks):
+                Assert.AreSequenceEqual(expectedLinks.Links, actualLinks.Links);
+                Assert.AreSequenceEqual(expectedLinks.Names, actualLinks.Names);
+                break;
+
             case (ReadInlineContentFrame expectedRead, ReadInlineContentFrame actualRead):
                 Assert.AreEqual(expectedRead.ExpectedVolumeSerial, actualRead.ExpectedVolumeSerial);
                 Assert.AreSequenceEqual(expectedRead.Requests.ToArray(), actualRead.Requests.ToArray());
@@ -94,7 +99,7 @@ public partial class BrokerProtocolTests
 
     [TestMethod]
     [DataRow((byte)0)]
-    [DataRow((byte)23)]
+    [DataRow((byte)25)]
     [DataRow((byte)99)]
     public void ReadFrame_UnknownKind_ThrowsInvalidDataException(byte kind)
     {
@@ -112,6 +117,6 @@ public partial class BrokerProtocolTests
     {
         var kinds = Enum.GetValues<BrokerFrameKind>().Select(kind => (int)kind).Order().ToArray();
 
-        Assert.AreSequenceEqual([.. Enumerable.Range(1, 22)], kinds, "The wire numbers kinds densely from 1.");
+        Assert.AreSequenceEqual([.. Enumerable.Range(1, 24)], kinds, "The wire numbers kinds densely from 1.");
     }
 }

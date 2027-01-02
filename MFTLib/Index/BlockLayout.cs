@@ -120,9 +120,9 @@ static class BlockLayout
     }
 
     /// <summary>
-    ///     Clamps the estimate, computes the volume plan (`S`, then `E`, `P`, `D` and `L` from `S`), then raises
-    ///     each region independently to its required minimum. The planned link rows give way to the slots where the two
-    ///     together would pass <see cref="LinkLayout.MaximumCombinedRows" />.
+    ///     Clamps the estimate, computes the volume plan (`S`, then `E`, `P` and `D` from `S`, with no initial link
+    ///     reservation), then raises each region independently to its required minimum. Link capacity still fits beside
+    ///     the slots under <see cref="LinkLayout.MaximumCombinedRows" />.
     /// </summary>
     /// <param name="estimatedRowCount">Rows the producer estimates, clamped to the largest creatable plan.</param>
     /// <param name="minimum">Regional minima from the block being replaced; <see langword="default" /> asks for the volume plan.</param>
@@ -131,12 +131,10 @@ static class BlockLayout
     {
         var slotCapacity = ComputeSlotCapacity(Math.Min(estimatedRowCount, MaximumEstimatedRowCount));
         var plan = new BlockCapacities(slotCapacity, ComputeNameEntryCapacity(slotCapacity),
-            ComputeNamePoolCapacity(slotCapacity), ComputeDeltaCapacity(slotCapacity),
-            LinkLayout.ComputeLinkCapacity(slotCapacity)).AtLeast(minimum);
+            ComputeNamePoolCapacity(slotCapacity), ComputeDeltaCapacity(slotCapacity)).AtLeast(minimum);
         return plan with
         {
-            LinkCapacity = Math.Max(minimum.LinkCapacity,
-                Math.Min(plan.LinkCapacity, LinkLayout.LargestCapacityBeside(plan.SlotCapacity)))
+            LinkCapacity = Math.Min(plan.LinkCapacity, LinkLayout.LargestCapacityBeside(plan.SlotCapacity))
         };
     }
 
@@ -168,10 +166,10 @@ static class BlockLayout
     }
 
     /// <summary>
-    ///     The regions a producer that can re-run its scan must enlarge before it may publish a block whose name
-    ///     entries, name pool or link rows ran out, or no minimum when the block is not capacity-exhausted or ran out of rows.
+    ///     The name regions a producer that can re-run its scan must enlarge before it may publish a block whose name
+    ///     entries or pool ran out, or no minimum when the block is not capacity-exhausted or ran out of rows.
     ///     Entries jump to the slot capacity, which no scan can exceed because every row interns at most one name;
-    ///     the pool and the link rows double. Row exhaustion keeps its flag-and-rescan semantics and is never retried.
+    ///     the pool doubles. Link capacity comes from the accepted preflight. Row exhaustion is never retried.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Roslynator", "RCS1242",
         Justification = "BlockHeader is explicit-layout and intentionally mutable for field-by-field disk mapping; the in-parameter signature is spec-mandated.")]
@@ -189,12 +187,11 @@ static class BlockLayout
                 ? header.NameEntryCapacity < header.SlotCapacity ? header.SlotCapacity : DoubleNameEntryCapacity(header.NameEntryCapacity)
                 : 0,
             poolExhausted ? DoubleNamePoolCapacity(header.NamePoolCapacity) : 0,
-            0,
-            LinkLayout.IsExhausted(in header) ? LinkLayout.GrowCapacity(header.LinkCapacity, header.SlotCapacity) : 0);
+            0);
     }
 
     /// <summary>
-    ///     Whether a producer that can re-run its scan has a larger name or link region to retry with, so the running scan is
+    ///     Whether a producer that can re-run its scan has a larger name region to retry with, so the running scan is
     ///     already doomed to be discarded and may stop; false at the clamps, where the flagged block is published.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Roslynator", "RCS1242",
@@ -202,8 +199,7 @@ static class BlockLayout
     internal static bool RetryGrowsCapacity(in BlockHeader header)
     {
         var retry = RetryMinimum(in header);
-        return retry.NameEntryCapacity > header.NameEntryCapacity || retry.NamePoolCapacity > header.NamePoolCapacity ||
-               retry.LinkCapacity > header.LinkCapacity;
+        return retry.NameEntryCapacity > header.NameEntryCapacity || retry.NamePoolCapacity > header.NamePoolCapacity;
     }
 
     /// <summary>Doubles a capacity while leaving room for reserved name entry zero in an int-indexed span.</summary>

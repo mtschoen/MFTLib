@@ -68,6 +68,7 @@ public partial class BrokerProcessLivenessTests
         var clock = new FakeTimeProvider();
         await using var session = new LivenessSession(clock, TestContext.CancellationToken);
         var scan = await session.StartScanAsync('C');
+        await scan.SendAsync(new LinkCapacityFrame(0));
         await scan.SendAsync(new ScanReadyFrame(0));
         await scan.SendAsync(new ScanCompletedFrame());
         await scan.SettledAsync();

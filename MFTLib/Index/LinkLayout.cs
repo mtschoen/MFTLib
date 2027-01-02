@@ -18,9 +18,6 @@ static class LinkLayout
     /// </summary>
     internal const uint FirstRowIndex = 0x80000000;
 
-    /// <summary>The planned link capacity is one row per this many slots: a measured system volume used 20 percent of its records.</summary>
-    const uint SlotsPerLinkRow = 5;
-
     /// <summary>Target number of link rows per bucket before rounding up to a power of two; a linked file averages eleven.</summary>
     const uint LinkRowsPerBucket = 8;
 
@@ -37,12 +34,6 @@ static class LinkLayout
     // FirstRowIndex is 0x80000000, the 32-bit sign bit, so a signed test avoids a four-byte immediate at every handle site.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool IsLinkRowIndex(uint rowIndex) => (int)rowIndex < 0;
-
-    /// <summary>Plans link rows for a slot capacity: one per <see cref="SlotsPerLinkRow" /> slots, rounded up.</summary>
-    internal static uint ComputeLinkCapacity(uint slotCapacity)
-    {
-        return (uint)(((ulong)slotCapacity + SlotsPerLinkRow - 1) / SlotsPerLinkRow);
-    }
 
     const uint MinimumWatchGrowthCapacity = 4096;
 

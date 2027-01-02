@@ -119,6 +119,23 @@ public sealed partial class EveryNameScanTests
     }
 
     [TestMethod]
+    public void Write_ProductionSinkExtendsFromZeroAndWritesTheAcceptedLink()
+    {
+        using var block = CreateBlock();
+        using var source = new LinkSource(Link(8, 1, 5, "alias"));
+
+        var result = MftBlockRowWriter.Write(new BlockWriter(block), source,
+            new MftScanOptions(), null, TestContext.CancellationToken, MftBlockLinkSink.Instance);
+
+        Assert.AreEqual(0L, result.SkippedRecordCount);
+        Assert.AreEqual(LinkLayout.PlanScanCapacity(1, block.SlotCapacity), block.LinkCapacity);
+        Assert.AreEqual(1u, block.LinkRowCount);
+        Assert.AreEqual("alias", NamePool.ReadRowName(block, LinkLayout.FirstRowIndex).ToString());
+        Assert.AreEqual(BlockLayout.TotalBlockBytes(block.SlotCapacity, block.NameEntryCapacity,
+            block.DeltaCapacity, block.NamePoolCapacity, block.LinkCapacity), block.Length);
+    }
+
+    [TestMethod]
     public void Write_LinkUnderAWideParentOrWithoutAName_IsSkippedAndCounted()
     {
         using var block = CreateBlock();

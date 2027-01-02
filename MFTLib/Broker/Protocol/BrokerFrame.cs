@@ -35,7 +35,9 @@ enum BrokerFrameKind : byte
     ReadInlineContent = 19,
     InlineContentBatch = 20,
     InlineContentCompleted = 21,
-    WatchCatchUpProgress = 22
+    WatchCatchUpProgress = 22,
+    LinkCapacity = 23,
+    LinkBatch = 24
 }
 
 /// <summary>
@@ -228,6 +230,26 @@ sealed record CatchUpLostFrame(BrokerCatchUpLoss Loss) : BrokerFrame
 sealed record ScanReadyFrame(long SkippedRecordCount) : BrokerFrame
 {
     public override BrokerFrameKind Kind => BrokerFrameKind.ScanReady;
+}
+
+sealed record LinkCapacityFrame(uint Capacity) : BrokerFrame
+{
+    public override BrokerFrameKind Kind => BrokerFrameKind.LinkCapacity;
+}
+
+sealed record LinkBatchFrame(MftScannedLink[] Links, string[] Names) : BrokerFrame
+{
+    public override BrokerFrameKind Kind => BrokerFrameKind.LinkBatch;
+
+    public LinkBatchFrame Validate()
+    {
+        if (Links.Length != Names.Length)
+        {
+            throw new InvalidDataException("A link batch's link and name counts differ.");
+        }
+
+        return this;
+    }
 }
 
 /// <summary>

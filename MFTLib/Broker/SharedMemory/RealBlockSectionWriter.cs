@@ -3,8 +3,8 @@ using MFTLib.Index;
 
 namespace MFTLib;
 
-/// <summary>Opens a client-created named block section and completes the broker's cold scan in it.</summary>
-sealed class RealBlockSectionWriter(TimeProvider timeProvider) : IBlockSectionWriter
+/// <summary>Opens a client-created named block section and streams its base rows and link plan to the client.</summary>
+sealed class RealBlockSectionWriter : IBlockSectionWriter
 {
     /// <summary>Opens the named section, which only Windows supports, and writes the scan into it.</summary>
     [SupportedOSPlatform("windows")]
@@ -13,7 +13,6 @@ sealed class RealBlockSectionWriter(TimeProvider timeProvider) : IBlockSectionWr
         MftScanOptions scanOptions, BlockWriteReporting reporting, CancellationToken cancellationToken)
     {
         using var block = NamedBlockSection.OpenExisting(target.SectionName, target.DeleteOnClose);
-        return MftBlockScan.WriteToBlock(block, new BlockStamp(cursor, timeProvider), source,
-            scanOptions, reporting, cancellationToken);
+        return MftBlockScan.WriteToBrokerBlock(block, cursor, source, scanOptions, reporting, cancellationToken);
     }
 }

@@ -145,6 +145,7 @@ public partial class BrokerProcessTests
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(frames, new CursorFrame(Armed));
+        BrokerProtocol.Write(frames, new LinkCapacityFrame(0));
         BrokerProtocol.Write(frames, new ScanReadyFrame(0));
         BrokerProtocol.Write(frames, new ScanCompletedFrame());
         await hostEnd.WriteAsync(frames.WrittenMemory, TestContext.CancellationToken).AsTask().WaitAsync(TestContext.CancellationToken);
@@ -174,6 +175,7 @@ public partial class BrokerProcessTests
         Assert.AreEqual(BrokerFrameKind.ArmAndScan, (await HostChannelHarness.ReadFrameAsync(cancellationToken: TestContext.CancellationToken, stream: hostEnd))?.Kind);
         var frames = new ArrayBufferWriter<byte>();
         BrokerProtocol.Write(frames, new CursorFrame(Armed));
+        BrokerProtocol.Write(frames, new LinkCapacityFrame(0));
         BrokerProtocol.Write(frames, new ScanReadyFrame(0));
         BrokerProtocol.Write(frames, new ScanCompletedFrame());
         var partialLengthPrefix = BitConverter.GetBytes(10)[..2];

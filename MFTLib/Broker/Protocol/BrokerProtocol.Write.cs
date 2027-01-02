@@ -65,6 +65,12 @@ static partial class BrokerProtocol
             case WatchCatchUpProgressFrame typed:
                 WriteWatchCatchUpProgress(writer, typed);
                 break;
+            case LinkCapacityFrame typed:
+                new PayloadWriter().UInt32(typed.Capacity).WriteTo(writer, typed.Kind);
+                break;
+            case LinkBatchFrame typed:
+                WriteLinkBatch(writer, typed);
+                break;
             case HeartbeatFrame or CaughtUpFrame or ScanCompletedFrame or InlineContentCompletedFrame:
                 new PayloadWriter().WriteTo(writer, frame.Kind);
                 break;
@@ -190,6 +196,19 @@ static partial class BrokerProtocol
     static void WriteScanReady(IBufferWriter<byte> writer, ScanReadyFrame frame)
     {
         new PayloadWriter().Int64(frame.SkippedRecordCount).WriteTo(writer, BrokerFrameKind.ScanReady);
+    }
+
+    // payload: [count i32][count x ([recordNumber u32][parentRecordNumber u32][sequenceNumber u16][name string])]
+    static void WriteLinkBatch(IBufferWriter<byte> writer, LinkBatchFrame frame)
+    {
+        frame.Validate();
+        var payload = new PayloadWriter().Int32(frame.Links.Length);
+        foreach (var (link, name) in frame.Links.Zip(frame.Names))
+        {
+            payload.ScannedLink(link).Utf16Units(name);
+        }
+
+        payload.WriteTo(writer, frame.Kind);
     }
 
     // payload: [journalIdentifier u64][nextUsn i64][entryCount i32][entries]

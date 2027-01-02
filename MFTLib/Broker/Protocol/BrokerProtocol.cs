@@ -118,6 +118,8 @@ static partial class BrokerProtocol
             BrokerFrameKind.InlineContentBatch => ReadInlineContentBatchFrame(ref payload),
             BrokerFrameKind.InlineContentCompleted => new InlineContentCompletedFrame(),
             BrokerFrameKind.WatchCatchUpProgress => ReadWatchCatchUpProgress(ref payload),
+            BrokerFrameKind.LinkCapacity => new LinkCapacityFrame(payload.UInt32()),
+            BrokerFrameKind.LinkBatch => ReadLinkBatchFrame(ref payload),
             _ => throw new InvalidDataException($"Unknown frame kind: {kind}")
         };
 
@@ -182,6 +184,20 @@ static partial class BrokerProtocol
         var includeFreed = payload.Boolean();
         var deleteOnClose = payload.Boolean();
         return new ArmAndScanFrame(sectionName, includeFreed, deleteOnClose, payload.UInt64());
+    }
+
+    static LinkBatchFrame ReadLinkBatchFrame(ref PayloadReader payload)
+    {
+        var count = payload.LinkCount();
+        var links = new MftScannedLink[count];
+        var names = new string[count];
+        for (var index = 0; index < count; index++)
+        {
+            links[index] = payload.ScannedLink();
+            names[index] = payload.Utf16Units();
+        }
+
+        return new LinkBatchFrame(links, names);
     }
 
     static JournalBatchFrame ReadJournalBatchFrame(ref PayloadReader payload)

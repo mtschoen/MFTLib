@@ -267,7 +267,7 @@ public class BlockLayoutTests
     [TestMethod]
     public void PlanCapacities_WithoutAMinimum_IsTheVolumePlan()
     {
-        Assert.AreEqual(new BlockCapacities(1250000, 1250000, 30003200, 156250, 250000),
+        Assert.AreEqual(new BlockCapacities(1250000, 1250000, 30003200, 156250),
             BlockLayout.PlanCapacities(1000000, default));
     }
 
@@ -280,7 +280,7 @@ public class BlockLayoutTests
         uint slots, uint entries, uint pool)
     {
         var minimum = new BlockCapacities(minimumSlots, minimumEntries, minimumPool, 0);
-        Assert.AreEqual(new BlockCapacities(slots, entries, pool, 156250, 250000),
+        Assert.AreEqual(new BlockCapacities(slots, entries, pool, 156250),
             BlockLayout.PlanCapacities(1000000, minimum));
     }
 
