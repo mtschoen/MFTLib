@@ -401,4 +401,16 @@ public sealed class MftBlockRowWriterTests : IDisposable
 
         Assert.AreEqual("Native MFT string offset is outside its pool", thrown.Message);
     }
+
+    [TestMethod]
+    public void PackLinks_RefusesALengthThatWouldBeTruncatedInThePackedEntry()
+    {
+        var name = new string('x', ushort.MaxValue + 1);
+
+        var failure = Assert.ThrowsExactly<ArgumentException>(() =>
+            MftParsedSlice.PackLinks([new MftSyntheticLink(8, 1, 5, 1, name)]));
+
+        Assert.AreEqual("links", failure.ParamName);
+        Assert.Contains("Link on record 8", failure.Message);
+    }
 }

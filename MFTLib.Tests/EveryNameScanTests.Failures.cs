@@ -141,12 +141,14 @@ public sealed partial class EveryNameScanTests
         using var block = CreateBlock();
         var sink = new RecordingLinkSink();
         using var source = new LinkSource(Link(8, 1, 0x1_0000_0000, "wide"), Link(8, 1, 5, ""), Link(8, 1, 5, "kept"),
-            Link(8, 1, 8, "under file"), Link(40, 1, 5, "past every row"), Link(8, 2, 5, "stale"));
+            Link(8, 1, 8, "under file"), Link(40, 1, 5, "past every row"), Link(8, 2, 5, "stale"),
+            Link(7, 1, 5, "deleted alias"), Link(6, 0, 5, "unallocated alias"));
 
         var result = MftBlockRowWriter.Write(new BlockWriter(block), source,
-            new MftScanOptions(), null, TestContext.CancellationToken, sink);
+            new MftScanOptions { IncludeFreed = true }, null, TestContext.CancellationToken, sink);
 
         Assert.AreEqual(3L, result.SkippedRecordCount);
+        Assert.IsTrue(block.RowAt(7).IsDeleted);
         Assert.AreSequenceEqual([new FileName(8, 1, 5, "kept")], sink.Links.ToArray());
     }
 
@@ -163,12 +165,18 @@ public sealed partial class EveryNameScanTests
     }
 
     [TestMethod]
-    public unsafe void CopyLinksFromNative_AnotherStride_IsAnAbiMismatch()
+    public void Write_SinkRefusesThePlannedLinkCapacity_ReportsAnInvariantFailure()
     {
-        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            MftParsedSlice.CopyLinksFromNative(null, 0, MFTLibNative.NativeCompactLinkSize + 2, null, 0));
+        using var block = CreateBlock();
+        using var source = new LinkSource(Link(8, 1, 5, "alias"));
+        var sink = new RecordingLinkSink { Refusal = WriteRefusal.Links };
 
-        Assert.Contains("link stride", failure.Message);
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            MftBlockRowWriter.Write(new BlockWriter(block), source, new MftScanOptions(), null,
+                TestContext.CancellationToken, sink));
+
+        Assert.Contains("link capacity did not fit", failure.Message);
+        Assert.AreEqual(0u, block.LinkRowCount);
     }
 
     static BlockFile CreateBlock() => TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 32,
@@ -189,7 +197,7 @@ public sealed partial class EveryNameScanTests
         }
     }
 
-    // One file row followed by link slices and no extension data sizes slice.
+    // Base rows followed by link slices and no extension data sizes slice.
     sealed class LinkSource(params MftParsedSlice[] links) : IMftSliceSource
     {
         public MftRowValidation Validation => MftRowValidation.None;
@@ -197,6 +205,7 @@ public sealed partial class EveryNameScanTests
         public IEnumerable<MftParsedSlice> Slices() =>
         [
             MftParsedSlice.Pack([new MftRecord(5, 5, new MftRecordFields(3, 0, 0, 0, 1, 5), "."),
+                new MftRecord(7, 5, new MftRecordFields(0, 0, 0, 0, 1, 5), "deleted"),
                 new MftRecord(8, 5, new MftRecordFields(1, 0, 0, 0, 1, 5), "file")]),
             .. links
         ];

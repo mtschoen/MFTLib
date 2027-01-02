@@ -70,6 +70,8 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
             await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
                 frame: new LinkBatchFrame([.. names.Select(_ => new MftScannedLink(20, 1, 5))], names));
             await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
+                frame: new LinkBatchFrame([new MftScannedLink(20, 1, 5)], ["trailing-link"]));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
                 frame: new ScanProgressFrame(BlockWriteProgress.Indexing));
             await HostChannelHarness.WriteFrameAsync(cancellationToken: TestContext.CancellationToken, stream: firstPipe,
                 frame: new ScanReadyFrame(0));
@@ -82,6 +84,7 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         {
             Assert.IsTrue(discarded.Block.Header.IsCapacityExhausted,
                 $"used={discarded.Block.NamePoolUsed} capacity={discarded.Block.NamePoolCapacity} flags={discarded.Block.Header.Flags}");
+            Assert.IsFalse(new BlockWriter(discarded.Block).TryFindFileRow(20, 5, "trailing-link", out _));
         }
 
         var successfulTask = broker.Process.ScanVolumeAsync(request, new MftScanOptions(), progress, CancellationToken.None);
@@ -106,6 +109,47 @@ public class BrokerMftBlockProducerProtocolTests : BrokerBlockTestBase
         Assert.IsFalse(block.Header.IsCapacityExhausted);
         Assert.AreEqual(1, reports.Count(sample => sample.Phase == IndexScanPhase.Indexing));
         Assert.HasCount(2, broker.Sections.All());
+    }
+
+    [TestMethod]
+    [DataRow(false, typeof(InvalidOperationException), "more links than its capacity frame planned")]
+    [DataRow(true, typeof(InvalidDataException), "base-row cursors do not fit")]
+    public async Task Produce_InconsistentBrokerLinkPlan_RejectsAndDeletesTheBlock(
+        bool invalidRows, Type exceptionType, string expectedMessage)
+    {
+        await using var broker = new ScriptedBroker(cancellationToken: TestContext.CancellationToken);
+        var request = Target();
+        var pending = ProduceAsync(broker.Process, request);
+        var (pipe, order) = await broker.AcceptScanAsync(VolumeInformation);
+        var section = broker.Sections.Single();
+        await using (pipe)
+        {
+            broker.WriteSection(order.SectionName, ArmedCursor);
+            if (invalidRows)
+            {
+                section.Block.Header.RowCount = section.Block.Header.SlotCapacity + 1;
+            }
+
+            var token = TestContext.CancellationToken;
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: pipe, frame: new CursorFrame(ArmedCursor));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: pipe,
+                frame: new ScanProgressFrame(new BlockWriteProgress(BlockScanPhase.Scanning, 1, 1)));
+            await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: pipe, frame: new LinkCapacityFrame(0));
+            if (!invalidRows)
+            {
+                await HostChannelHarness.WriteFrameAsync(cancellationToken: token, stream: pipe,
+                    frame: new LinkBatchFrame([new MftScannedLink(20, 1, 5)], ["unplanned-link"]));
+            }
+        }
+
+        var failure = await Assert.ThrowsAsync<Exception>(
+            () => pending.WaitAsync(TestContext.CancellationToken));
+
+        Assert.AreEqual(exceptionType, failure.GetType());
+        Assert.Contains(expectedMessage, failure.Message);
+        Assert.AreEqual(1, section.Lifetime.DisposeCount);
+        BlockFileAssertions.IsDisposed(section.Block);
+        Assert.IsFalse(request.Store.Exists(request.BlockPath));
     }
 
     [TestMethod]

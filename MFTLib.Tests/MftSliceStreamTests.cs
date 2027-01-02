@@ -119,26 +119,38 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
     }
 
     [TestMethod]
-    [DataRow(true, DisplayName = "slice callback")]
-    [DataRow(false, DisplayName = "extension callback")]
-    public void Finish_AfterACallbackFailure_ThrowsThatFailureRatherThanTheCancellationItCaused(bool failSlice)
+    [DataRow("slice", typeof(OverflowException), null)]
+    [DataRow("extension", typeof(OverflowException), null)]
+    [DataRow("links", typeof(InvalidOperationException), "link stride")]
+    public void Finish_AfterACallbackFailure_ThrowsThatFailureRatherThanTheCancellationItCaused(
+        string callback, Type exceptionType, string? messageFragment)
     {
         var returned = new List<int>();
         using var volume = OpenFakeVolume((_, _, _, _, _, sinkAddress) =>
         {
             var sink = *(MftParseSink*)sinkAddress;
             // A count past what a managed array holds makes the copy throw inside the callback.
-            returned.Add(failSlice
-                ? ((delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int>)sink.Slice)(
-                    sink.Context, null, ulong.MaxValue, null, 0)
-                : ((delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int>)sink.Extensions)(
-                    sink.Context, null, ulong.MaxValue));
+            returned.Add(callback switch
+            {
+                "slice" => ((delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int>)sink.Slice)(
+                    sink.Context, null, ulong.MaxValue, null, 0),
+                "extension" => ((delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int>)sink.Extensions)(
+                    sink.Context, null, ulong.MaxValue),
+                "links" => ((delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int>)sink.Links)(
+                    sink.Context, null, 0, MFTLibNative.NativeCompactLinkSize + 2, null, 0),
+                _ => throw new ArgumentOutOfRangeException(nameof(callback))
+            });
             return CancelledResult();
         });
         using var stream = volume.OpenSliceStream(null, null, new MftScanOptions(), TestContext.CancellationToken);
 
         Assert.IsEmpty(stream.Slices().ToArray());
-        Assert.ThrowsExactly<OverflowException>(() => stream.Finish());
+        var failure = Assert.Throws<Exception>(() => stream.Finish());
+        Assert.AreEqual(exceptionType, failure.GetType());
+        if (messageFragment is not null)
+        {
+            Assert.Contains(messageFragment, failure.Message);
+        }
         Assert.AreSequenceEqual([1], returned.ToArray(), "the failing callback stops the parse");
     }
 
@@ -149,6 +161,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
         var offered = 0;
         var stopped = false;
         var lateReturn = 0;
+        var lateLinkReturn = 0;
         var record = new PinnedSlice(MftParsedSlice.Pack([new MftRecord(7, 5, new MftRecordFields(1), "a")]));
         try
         {
@@ -167,6 +180,8 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
                 if (stopped)
                 {
                     lateReturn = deliver(sink.Context, null, ulong.MaxValue, null, 0);
+                    var deliverLinks = (delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int>)sink.Links;
+                    lateLinkReturn = deliverLinks(sink.Context, null, ulong.MaxValue, MFTLibNative.NativeCompactLinkSize, null, 0);
                 }
 
                 return CancelledResult();
@@ -185,6 +200,7 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
 
         Assert.IsTrue(stopped, "the parse saw the stop");
         Assert.AreEqual(1, lateReturn, "a slice arriving after stop returns 1 before copying");
+        Assert.AreEqual(1, lateLinkReturn, "links arriving after stop return 1 before copying");
         Assert.IsLessThan(offeredSlices, offered, "the parse stopped long before its last slice");
     }
 
@@ -433,6 +449,18 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
         }
 
         Assert.AreEqual(0L, again.Finish().RecordsOmitted, "the input is still readable after an unstarted stream was released");
+    }
+
+    [TestMethod]
+    public void QueryLinks_WithoutALiveVolume_ExplainsWhyNoLayoutIsAvailable()
+    {
+        using var stream = new MftSliceStream(default, null, null, null, MftRowValidation.Dump,
+            TestContext.CancellationToken);
+
+        var failure = Assert.ThrowsExactly<NotSupportedException>(() =>
+            stream.QueryLinks(8, TestContext.CancellationToken));
+
+        Assert.Contains("dump has no live file layout", failure.Message);
     }
 
     [TestMethod]

@@ -54,6 +54,20 @@ public sealed class LinkRowScanAddTests
         Assert.IsFalse(block.IsFlagged(FirstFile + 1));
     }
 
+    [TestMethod]
+    public void ForgetScannedName_RefusesACompletedBlockWithoutRemovingTheName()
+    {
+        using var block = Create(files: 1);
+        var writer = new BlockWriter(block);
+        var name = block.NameOf(FirstFile);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => writer.ForgetScannedName(FirstFile));
+
+        Assert.AreEqual(name, block.NameOf(FirstFile));
+        Assert.IsTrue(block.RowAt(FirstFile).IsLive);
+        AssertSound(block);
+    }
+
     static byte[] Bytes<T>(Span<T> region)
         where T : unmanaged => MemoryMarshal.AsBytes(region).ToArray();
 }

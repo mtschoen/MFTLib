@@ -255,11 +255,34 @@ public sealed class ScanWindowUndoTests
     }
 
     [TestMethod]
-    public void RecordsThatCannotLeadToTheAnswer_AreContradictory()
+    [DataRow(false, DisplayName = "rename target missing from the answer")]
+    [DataRow(true, DisplayName = "old name still present alongside the rename target")]
+    public void RecordsThatCannotLeadToTheAnswer_AreContradictory(bool hasTarget)
     {
         var records = Number(ObservedJournalSequences.Rename(Linked, InA("a"), InB("b")));
+        var answer = new FileLinksAnswer(NamesOf(hasTarget ? [InA("a"), InB("b")] : [InA("a")]), 102);
 
-        var outcome = ScanWindowUndo.TryRestore(NamesOf([InA("a")]), new FileLinksAnswer(NamesOf([InA("a")]), 102), 100, records, out var names);
+        var outcome = ScanWindowUndo.TryRestore(NamesOf([InA("a")]), answer, 100, records, out var names);
+
+        Assert.AreEqual(ScanWindowOutcome.Contradictory, outcome);
+        Assert.IsEmpty(names);
+    }
+
+    [TestMethod]
+    public void HistoryThatRequiresAddingALinkToANamelessFile_IsContradictory()
+    {
+        var first = InA("a");
+        var second = InB("b");
+        var records = Number([
+            .. AddHardLink(Linked, first),
+            .. ObservedJournalSequences.Rename(Linked, first, second),
+            .. RemoveHardLink(Linked, second),
+            .. AddHardLink(Linked, first)
+        ]);
+        var scanned = NamesOf([first]);
+        var answer = new FileLinksAnswer(scanned, records[^1].Usn);
+
+        var outcome = ScanWindowUndo.TryRestore(scanned, answer, 100, records, out var names);
 
         Assert.AreEqual(ScanWindowOutcome.Contradictory, outcome);
         Assert.IsEmpty(names);

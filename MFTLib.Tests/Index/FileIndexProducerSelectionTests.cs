@@ -279,6 +279,7 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
     [TestMethod]
     [DataRow("cache tag")]
     [DataRow("journal cursor")]
+    [DataRow(nameof(BlockValidationResult.InconsistentRegions))]
     public async Task OpenAsync_MftWithAnInvalidProducedBlock_DeletesItAndColdScansNextTime(string check)
     {
         BlockFile? producedBlock = null;
@@ -291,6 +292,12 @@ public sealed partial class FileIndexProducerSelectionTests : IndexTreeTestBase
             if (check == "journal cursor")
             {
                 return Task.FromResult(MftBlockValidation.Finish(request, block, new UsnJournalCursor(99, 12345), 0, null));
+            }
+
+            if (check == nameof(BlockValidationResult.InconsistentRegions))
+            {
+                block.Header.RowCount = block.Header.SlotCapacity + 1;
+                return Task.FromResult(MftBlockValidation.Finish(request, block, new UsnJournalCursor(7, 4096), 0, null));
             }
 
             block.Header.CacheTagVersion++;

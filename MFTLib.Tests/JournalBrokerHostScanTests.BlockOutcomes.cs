@@ -117,6 +117,33 @@ public partial class JournalBrokerHostScanTests
         }
     }
 
+    [TestMethod]
+    public void BrokerBlock_ExactlyFullLinkFrame_FlushesBeforeTheNextLink()
+    {
+        const int linkEntryBytes = 14;
+        const int maximumFrameBytes = 1 << 20;
+        const int longNameUnits = 255;
+        const int longEntryBytes = linkEntryBytes + sizeof(char) * longNameUnits;
+        var longNameCount = (maximumFrameBytes - sizeof(int)) / longEntryBytes;
+        var remainingBytes = maximumFrameBytes - sizeof(int) - longNameCount * longEntryBytes;
+        var finalName = new string('b', (remainingBytes - linkEntryBytes) / sizeof(char));
+        var names = Enumerable.Range(0, longNameCount)
+            .Select(index => index.ToString("D8", System.Globalization.CultureInfo.InvariantCulture).PadRight(longNameUnits, 'a'));
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, rootRow: 5);
+        using var source = new LinkSource([.. names.Append(finalName).Append("last").Select(name => LinkSlice(8, 1, name))]);
+        var frames = new RecordingLinkFrames();
+
+        var result = MftBlockScan.WriteToBrokerBlock(block, ScanArmedCursor, source, new MftScanOptions(),
+            new BlockWriteReporting(null, null) { LinkFrames = frames }, TestContext.CancellationToken);
+
+        Assert.AreEqual(0L, result.SkippedRecordCount);
+        Assert.HasCount(2, frames.Batches);
+        Assert.HasCount(longNameCount + 1, frames.Batches[0].Names);
+        Assert.AreEqual(finalName, frames.Batches[0].Names[^1]);
+        Assert.AreEqual(maximumFrameBytes, sizeof(int) + frames.Batches[0].Names.Sum(name => linkEntryBytes + name.Length * sizeof(char)));
+        Assert.AreSequenceEqual(["last"], frames.Batches[1].Names);
+    }
+
     sealed class LinkSource(params MftParsedSlice[] links) : IVolumeScan
     {
         public MftRowValidation Validation => MftRowValidation.None;

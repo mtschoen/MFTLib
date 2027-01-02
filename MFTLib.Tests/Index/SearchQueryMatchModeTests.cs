@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using MFTLib.Index;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -103,6 +104,27 @@ public class SearchQueryMatchModeTests
         Assert.HasCount(8, Names(string.Empty, NameMatchMode.Substring));
         Assert.AreSequenceEqual([string.Empty], Names(string.Empty, NameMatchMode.Exact));
         Assert.AreSequenceEqual([string.Empty], Names(string.Empty, NameMatchMode.Glob));
+    }
+
+    [TestMethod]
+    public void UntypedEnumeration_BoxedEntriesMatchTheQueryAndTheCursorStaysExhausted()
+    {
+        IEnumerable results = SearchEngine.Enumerate(PinnedRootBlock.Current(_rootBlock),
+            new SearchQuery(null) { IsDirectory = false }, null, TestContext.CancellationToken);
+        var cursor = results.GetEnumerator();
+        using var lifetime = (IDisposable)cursor;
+        var names = new List<string>();
+
+        while (cursor.MoveNext())
+        {
+            Assert.IsInstanceOfType<FileEntry>(cursor.Current);
+            names.Add(((FileEntry)cursor.Current).Name);
+        }
+
+        Assert.AreSequenceEqual(
+            ["report.pdf", "Report.docx", "a*b.txt", "axxb.txt", "a?c.txt", "abc.txt", "a*b"], names);
+        Assert.IsFalse(cursor.MoveNext());
+        Assert.ThrowsExactly<NotSupportedException>(cursor.Reset);
     }
 
     [TestMethod]

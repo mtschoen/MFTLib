@@ -16,6 +16,7 @@ public sealed class BlockFileExtensionTests
     [TestMethod]
     [DataRow("File")]
     [DataRow("Memory")]
+    [DataRow("Sparse")]
     public void Extend_PreservesEveryPopulatedRegionAndCompletesForReopen(string kind)
     {
         using var fixture = new Fixture(kind);
@@ -83,6 +84,7 @@ public sealed class BlockFileExtensionTests
     [DataRow("open boot")]
     [DataRow("change")]
     [DataRow("capacity")]
+    [DataRow("too many links")]
     public void Extend_RejectedState_ChangesNothing(string state)
     {
         using var fixture = new Fixture(kind: "Memory", linkCapacity: state == "link rows" || state == "capacity" ? 1u : 0u,
@@ -107,8 +109,11 @@ public sealed class BlockFileExtensionTests
 
         var before = Snapshot.Capture(fixture.Block);
         var length = fixture.Store.TryGetLength(fixture.Path);
+        var requested = state == "too many links"
+            ? LinkLayout.LargestCapacityBeside(fixture.Block.SlotCapacity) + 1
+            : FinalCapacity;
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => fixture.Block.ExtendLinkCapacity(FinalCapacity));
+        Assert.ThrowsExactly<InvalidOperationException>(() => fixture.Block.ExtendLinkCapacity(requested));
 
         Assert.AreEqual(length, fixture.Store.TryGetLength(fixture.Path));
         before.AssertPreserved(fixture.Block);
@@ -178,12 +183,12 @@ public sealed class BlockFileExtensionTests
 
         internal Fixture(string kind, bool complete = false, uint linkCapacity = 0)
         {
-            if (kind == "File")
+            if (kind is "File" or "Sparse")
             {
                 var directory = new TempDirectory("mftlib-extend");
                 _directory = directory;
                 Path = System.IO.Path.Combine(directory.Path, "block.mlix");
-                Store = FileBlockStore.Instance;
+                Store = kind == "Sparse" ? new SparseBlockStore() : FileBlockStore.Instance;
             }
             else
             {

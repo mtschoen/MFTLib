@@ -106,6 +106,31 @@ public sealed class WatchHostModeTests : IDisposable
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [TestCategory("OsSpecific")]
+    [DataRow(false, true, DisplayName = "default connect timeout and a completed walk")]
+    [DataRow(true, true, DisplayName = "explicit connect timeout and a completed walk")]
+    [DataRow(true, false, DisplayName = "invalid root options and no completion banner")]
+    public void Run_WalkScan_ReportsCompletionOnlyWhenTheIndexOpens(bool explicitTimeout, bool valid)
+    {
+        using var unattended = new UnattendedEnvironmentScope("1");
+        var lines = new List<string>();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 16, 12, 34, 56, TimeSpan.Zero));
+        var scanner = new SampleHost(new LineCollectingWriter(lines), TextReader.Null, clock,
+            prepareOptions: options => valid ? ResolveOptions(options) : options with { CacheMode = CacheMode.Persistent })
+        {
+            _isElevated = () => false
+        };
+        string[] arguments = ["scan", "C", "--producer", "walk", .. (explicitTimeout ? new[] { "--connect-timeout", "5" } : [])];
+
+        var result = scanner.Run(arguments);
+
+        Assert.AreEqual(valid ? 0 : 1, result, string.Join(Environment.NewLine, lines));
+        Assert.Contains(valid ? "Completed at 2026-10-16 12:34:56Z" : "1 root operation(s) failed.", lines);
+        Assert.AreEqual(valid, lines.Any(line => line.StartsWith("Completed at ", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     [DataRow("scan")]
     [DataRow("rescan")]
     public void Run_WalkProducerUnattendedAndUnelevated_RunsTheVerbWithoutElevation(string verb)
@@ -286,7 +311,7 @@ public sealed class WatchHostModeTests : IDisposable
         var result = scanner.Run(["scan", "C"]);
 
         Assert.AreEqual(1, result);
-        Assert.Contains(line => line.StartsWith("Error creating broker session: ", StringComparison.Ordinal), lines);
+        Assert.Contains("Error creating broker session: The broker is Windows only.", lines);
         Assert.DoesNotContain(line => line.StartsWith("Completed at", StringComparison.Ordinal), lines, string.Join(Environment.NewLine, lines));
     }
 

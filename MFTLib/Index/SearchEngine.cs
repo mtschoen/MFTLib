@@ -129,24 +129,16 @@ static partial class SearchEngine
         [MethodImpl(MethodImplOptions.NoInlining)]
         bool FinishAfterRecordPass(RootRowScan scan)
         {
-            try
+            if (scan.LinkRowCount != 0)
             {
-                if (scan.LinkRowCount != 0)
-                {
-                    _inLinkRegion = true;
-                    _cursor = 0;
-                    return MoveNextGeneralLoop(scan);
-                }
+                _inLinkRegion = true;
+                _cursor = 0;
+                return MoveNextGeneralLoop(scan);
+            }
 
-                Dispose();
-                cancellationToken.ThrowIfCancellationRequested();
-                return false;
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
+            Dispose();
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

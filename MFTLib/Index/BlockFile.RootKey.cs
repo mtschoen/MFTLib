@@ -43,11 +43,6 @@ sealed unsafe partial class BlockFile
     static bool TryParseRootKey(ReadOnlySpan<byte> page, out RootKey root)
     {
         root = default;
-        if (page.Length < RootKeyOffset + sizeof(ushort))
-        {
-            return false;
-        }
-
         var count = (int)BinaryPrimitives.ReadUInt16LittleEndian(page[RootKeyOffset..]);
         var textStart = RootKeyOffset + sizeof(ushort);
         if (count == 0 || count > RootKey.MaximumTextUnits || textStart + (count * sizeof(char)) > page.Length)

@@ -213,6 +213,8 @@ public sealed class BenchmarkRunnerLinkTests
     [DataRow("native-timings", "--synthetic", "64", "--linked-file-share", "0.1")]
     [DataRow("native-timings", "--synthetic", "64", "--extra-names", "4")]
     [DataRow("native-timings", "--synthetic", "64", "--linked-file-share", "0.1", "--extra-names", "1024")]
+    [DataRow("native-timings", "--synthetic", "64", "--linked-file-share", "NaN", "--extra-names", "4")]
+    [DataRow("native-timings", "--synthetic", "64", "--seed", "-1")]
     [DataRow("native-timings", "--dump", "some.mft", "--linked-file-share", "0.1", "--extra-names", "4")]
     [DataRow("mft-enumeration", "--synthetic", "64", "--linked-file-share", "-0.1", "--extra-names", "4")]
     [DataRow("mft-enumeration", "--dump", "some.mft", "--seed", "7")]
@@ -221,6 +223,7 @@ public sealed class BenchmarkRunnerLinkTests
     [DataRow("index-write", "--synthetic", "200", "--iterations", "1", "--unique-names", "20", "--extra-names", "3")]
     [DataRow("index-storage", "--synthetic", "200", "--linked-file-share", "1.5", "--extra-names", "3")]
     [DataRow("index-catch-up", "--synthetic", "64", "--hard-link-share", "1.5")]
+    [DataRow("index-catch-up", "--synthetic", "64", "--hard-link-share", "NaN")]
     [DataRow("index-growth", "--synthetic", "100", "--linked-file-share", "0.1", "--extra-names", "0")]
     public async Task Run_LinkBenchmarks_InvalidLinkArguments_ReportUsage(params string[] arguments)
     {

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Benchmark;
 using MFTLib.Index;
 using MFTLibTestExtensions;
@@ -63,6 +64,27 @@ public partial class BenchmarkRunnerTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
     [TestCategory("OsSpecific")]
+    public async Task MemoryWorker_LinkedStorageRequest_ReturnsTheMeasuredCounters()
+    {
+        var request = new ScenarioMemoryRequest("index-storage", _directory, 1, Rows: 64,
+            Links: new SyntheticLinkOptions(0.25, 2), Delivery: "broker");
+        using var input = new StringReader(JsonSerializer.Serialize(request));
+        await using var output = new StringWriter();
+        await using var error = new StringWriter();
+
+        Assert.AreEqual(0, await BenchmarkRunner.RunMemoryWorkerAsync(input, output, error), error.ToString());
+
+        var result = JsonSerializer.Deserialize<ScenarioMemoryResult>(output.ToString());
+        Assert.IsNotNull(result);
+        Assert.IsGreaterThan(0L, result.PeakPrivateBytes);
+        Assert.IsGreaterThan(0L, result.PeakWorkingSetBytes);
+        Assert.AreEqual(Environment.ProcessId, result.ProcessId);
+        Assert.AreEqual("", error.ToString());
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [TestCategory("OsSpecific")]
     public async Task MemoryProcess_UsesANewProcessForEveryScenario()
     {
         var startInfo = ScenarioMemoryProcess.CreateStartInfo(typeof(BenchmarkRunner).Assembly.Location);
@@ -116,7 +138,11 @@ public partial class BenchmarkRunnerTests
             "{\"Scenario\":\"unknown\",\"InputPath\":\"x\",\"Iterations\":1}",
             "{\"Scenario\":\"exact-search\",\"InputPath\":\"x\",\"Iterations\":1}",
             "{\"Scenario\":\"native-parse-timings\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":1}",
-            "{\"Scenario\":\"directory-walk-sequential\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":0}"
+            "{\"Scenario\":\"directory-walk-sequential\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":0}",
+            "{\"Scenario\":\"index-storage\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":5}",
+            "{\"Scenario\":\"index-storage\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":100000001}",
+            "{\"Scenario\":\"index-storage\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":64,\"Delivery\":\"pipes\"}",
+            "{\"Scenario\":\"index-storage\",\"InputPath\":\"x\",\"Iterations\":1,\"Rows\":64,\"Index\":{}}"
         })
         {
             await using var workerOut = new StringWriter();

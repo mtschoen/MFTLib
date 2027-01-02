@@ -34,7 +34,11 @@ public sealed class MemoryBlockStoreEdgeTests : IDisposable
         Assert.IsNotNull(owner);
         Assert.AreEqual(0L, _store.TryGetLength(LockPath));
         Assert.AreEqual(8192L, _store.TryGetLength(BlockPath));
-        Assert.IsNull(_store.TryGetLength(Path.Combine(_directory, "missing.mlix")));
+        var missing = Path.Combine(_directory, "missing.mlix");
+        Assert.IsNull(_store.TryGetLength(missing));
+        Assert.IsNull(_store.TryGetSectionHandle(missing));
+        Assert.IsNull(_store.TryGetSectionHandle(LockPath));
+        Assert.IsNotNull(_store.TryGetSectionHandle(BlockPath));
     }
 
     [TestMethod]
@@ -111,5 +115,39 @@ public sealed class MemoryBlockStoreEdgeTests : IDisposable
         view.Dispose();
         _store.Delete(BlockPath);
         Assert.IsFalse(_store.Exists(BlockPath));
+    }
+
+    [TestMethod]
+    public void ExtendMapping_AfterTheFileWasReplaced_DoesNotReplaceTheNewFile()
+    {
+        _store.PrepareDirectory(_directory);
+        var original = _store.CreateMapping(BlockPath, 4096, deleteOnClose: false);
+        using (original.Owner)
+        using (original.View)
+        {
+            original.View.Write(0, 12);
+            var replacement = _store.CreateMapping(BlockPath, 4096, deleteOnClose: false);
+            using (replacement.Owner)
+            using (replacement.View)
+            {
+                replacement.View.Write(0, 34);
+
+                var extended = _store.ExtendMapping(original, BlockPath, 8192);
+                using (extended.Owner)
+                using (extended.View)
+                {
+                    Assert.AreEqual(8192L, extended.View.Capacity);
+                    Assert.AreEqual(12, extended.View.ReadInt32(0));
+                }
+
+                var reopened = _store.OpenMapping(BlockPath, 4096);
+                using (reopened.Owner)
+                using (reopened.View)
+                {
+                    Assert.AreEqual(4096L, _store.TryGetLength(BlockPath));
+                    Assert.AreEqual(34, reopened.View.ReadInt32(0));
+                }
+            }
+        }
     }
 }

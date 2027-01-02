@@ -14,12 +14,12 @@ public partial class JournalBrokerHostScanTests
     static readonly FileLinkName Added = new(5, "other.txt");
 
     static BrokerHostOptions Window(UsnJournalEntry[] history, Func<ulong, CancellationToken, FileLinksAnswer?> query,
-        string scanned = "file.txt", ushort flags = 0x4001)
+        string scanned = "file.txt", ushort flags = 0x4001, UsnJournalCursor? tip = null)
     {
         var scanning = true;
         return new BrokerHostOptions
         {
-            QueryCursor = _ => scanning ? Armed : Armed with { NextUsn = 1100 },
+            QueryCursor = _ => scanning ? Armed : tip ?? Armed with { NextUsn = 1100 },
             ScanVolume = (_, _, _, _, _, _) =>
             {
                 scanning = false;
@@ -100,13 +100,16 @@ public partial class JournalBrokerHostScanTests
     }
 
     [TestMethod]
-    public void Window_DataOnlyChangeOnBaseLinkedFile_DoesNotQueryLayout()
+    [DataRow(true, (uint)UsnReason.DataOverwrite, 1u, DisplayName = "linked file with a data-only change")]
+    [DataRow(false, (uint)UsnReason.RenameNewName, 0u, DisplayName = "ordinary rename on a single-name file")]
+    public void Window_ChangeThatDoesNotNeedReconciliation_KeepsTheScannedNames(
+        bool linked, uint reason, uint expectedLinks)
     {
         using var block = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 32, rootRow: 5);
         var writer = new BlockWriter(block);
         var queries = 0;
         var journalReads = 0;
-        using var source = new LinkSource(LinkSlice(8, 1, "alias"));
+        using var source = new LinkSource(linked ? [LinkSlice(8, 1, "alias")] : []);
         source.OnQueryLinks = () => queries++;
         var volume = new ScriptedVolumeAccess
         {
@@ -115,7 +118,7 @@ public partial class JournalBrokerHostScanTests
             {
                 journalReads++;
                 return since == Armed
-                    ? ([JournalEntries.Create(8, 1010, "file", UsnReason.DataOverwrite | UsnReason.Close, sequenceNumber: 1)], Armed with { NextUsn = 1100 })
+                    ? ([JournalEntries.Create(8, 1010, "file", (UsnReason)reason | UsnReason.Close, sequenceNumber: 1)], Armed with { NextUsn = 1100 })
                     : ([], since);
             }
         };
@@ -128,7 +131,8 @@ public partial class JournalBrokerHostScanTests
         Assert.IsFalse(writer.NameRegionsNeedGrowth);
         Assert.AreEqual(1, journalReads);
         Assert.AreEqual(0, queries);
-        Assert.AreEqual(1u, block.LinkRowCount);
+        Assert.AreEqual(expectedLinks, block.LinkRowCount);
+        Assert.AreEqual("file", block.NameOf(8));
     }
 
     [TestMethod]
@@ -187,16 +191,106 @@ public partial class JournalBrokerHostScanTests
     }
 
     [TestMethod]
-    public async Task Window_MoveThenOldDirectoryDeleted_RestoresItsHistoricalParent()
+    [DataRow(false, 0u, DisplayName = "primary name under the deleted directory")]
+    [DataRow(true, 1u, DisplayName = "additional name under the deleted directory")]
+    public async Task Window_MoveThenOldDirectoryDeleted_RestoresItsHistoricalParent(bool additional, uint expectedLinks)
     {
         using var section = new RecordingBlockSectionWriter(new FakeTimeProvider());
         var options = Window([
             JournalEntries.Create(20, 1010, Original.Name, UsnReason.RenameOldName, parentRecordNumber: 40),
             JournalEntries.Create(20, 1020, Original.Name, UsnReason.RenameNewName),
             JournalEntries.Create(40, 1030, "old", UsnReason.FileDelete | UsnReason.Close, FileAttributes.Directory)
-        ], (_, _) => new FileLinksAnswer([Original], 1020));
+        ], (_, _) => new FileLinksAnswer(additional ? [Added, Original] : [Original], 1020),
+            additional ? Added.Name : Original.Name);
         AssertCompletedWithoutError(await ScanAsync(BrokerHostFactory.Create(options), section));
-        Assert.AreEqual(40u, section.Block.RowAt(20).ParentRow);
+        Assert.AreEqual(expectedLinks, section.Block.LinkRowCount);
+        var writer = new BlockWriter(section.Block);
+        Assert.IsTrue(writer.TryFindFileRow(20, 40, Original.Name, out _));
+    }
+
+    [TestMethod]
+    [DataRow(false, uint.MaxValue, 1, DisplayName = "primary parent outside the block")]
+    [DataRow(false, 5u, 0, DisplayName = "empty primary name")]
+    [DataRow(false, 5u, 256, DisplayName = "overlong primary name")]
+    [DataRow(false, 20u, 1, DisplayName = "primary parent is a regular file")]
+    [DataRow(true, uint.MaxValue, 1, DisplayName = "additional parent outside the block")]
+    [DataRow(true, 5u, 0, DisplayName = "empty additional name")]
+    [DataRow(true, 5u, 256, DisplayName = "overlong additional name")]
+    [DataRow(true, 20u, 1, DisplayName = "additional parent is a regular file")]
+    public async Task Window_InvalidHistoricalName_RejectsTheBlock(bool additional, uint parent, int nameLength)
+    {
+        using var section = new RecordingBlockSectionWriter(new FakeTimeProvider());
+        var invalid = new FileLinkName(parent, new string('x', nameLength));
+        var options = Window([JournalEntries.Create(20, 1020, Added.Name, Toggle)], (_, _) =>
+            new FileLinksAnswer(additional ? [Original, invalid, Added] : [invalid, Added], 1020));
+
+        var frames = await ScanAsync(BrokerHostFactory.Create(options), section);
+
+        Assert.IsInstanceOfType<ErrorFrame>(frames[^1]);
+        Assert.Contains("Invalid name or parent in the scan window", ((ErrorFrame)frames[^1]).Message);
+        Assert.IsFalse(section.Block.Header.IsComplete);
+        Assert.AreEqual(0u, section.Block.Header.PostingBaseRowCount);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "rewriting the primary name needs more pool space")]
+    [DataRow(true, DisplayName = "adding the restored link needs more pool space")]
+    public void Window_RestoredNameDoesNotFit_FlagsTheBlockForRetry(bool additional)
+    {
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 32, rootRow: 5,
+            namePoolCapacity: 64);
+        var writer = new BlockWriter(block);
+        var historicalName = new FileLinkName(5, new string('x', 64));
+        var volume = VolumeRestoringNames(additional ? [Original, historicalName, Added] : [historicalName, Added]);
+        var token = TestContext.CancellationToken;
+        using var source = volume.OpenVolumeScan('T', new ParseThreadAllowance(1), default, new MftScanOptions(), 0, token);
+        var window = new ScanWindow('T', Armed, volume, source, new RecordingOperationReporter(), token);
+
+        var result = MftBlockRowWriter.Write(writer, source, new MftScanOptions(),
+            new BlockWriteReporting(null, null) { Window = window }, token);
+
+        Assert.AreEqual(1L, result.SkippedRecordCount);
+        Assert.IsTrue(writer.NameRegionsNeedGrowth);
+        Assert.AreEqual(Original.Name, NamePool.ReadRowName(block, 20).ToString());
+        Assert.AreEqual(0u, block.LinkRowCount);
+        Assert.IsFalse(block.Header.IsComplete);
+    }
+
+    [TestMethod]
+    public void Window_RestoredLinkExceedsTheSinkCapacity_ReportsAnInvariantFailure()
+    {
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, slotCapacity: 32, rootRow: 5);
+        var writer = new BlockWriter(block);
+        var volume = VolumeRestoringNames([Original]);
+        var token = TestContext.CancellationToken;
+        using var source = volume.OpenVolumeScan('T', new ParseThreadAllowance(1), default, new MftScanOptions(), 0, token);
+        var window = new ScanWindow('T', Armed, volume, source, new RecordingOperationReporter(), token);
+        var reporting = new BlockWriteReporting(null, null) { Window = window };
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => MftBlockRowWriter.Write(writer, source,
+            new MftScanOptions(), reporting, token, new UnavailableLinkSink()));
+
+        Assert.Contains("link capacity did not fit", failure.Message);
+        Assert.AreEqual(Original.Name, block.NameOf(20));
+        Assert.AreEqual(0u, block.LinkRowCount);
+    }
+
+    static ScriptedVolumeAccess VolumeRestoringNames(FileLinkName[] currentNames)
+    {
+        var tip = Armed with { NextUsn = 1100 };
+        return new ScriptedVolumeAccess
+        {
+            CursorQuery = _ => tip,
+            JournalRead = (_, _, _) => ([JournalEntries.Create(20, 1020, Added.Name, Toggle)], tip),
+            RecordBatches = (_, _, _, _, _, _) => [[ScanRecord(5, ".", 3), ScanRecord(20, Original.Name)]],
+            QueryLinks = (_, _) => new FileLinksAnswer(currentNames, 1020)
+        };
+    }
+
+    sealed class UnavailableLinkSink : IMftLinkRowSink
+    {
+        public WriteRefusal TryAddLink(BlockWriter writer, BlockAccessScope access, in MftScannedLink link,
+            ReadOnlySpan<char> name) => WriteRefusal.Links;
     }
 
     [TestMethod]
@@ -278,13 +372,21 @@ public partial class JournalBrokerHostScanTests
     [DataRow("query", 8, 100, BrokerFrameKind.CatchUpLost)]
     [DataRow("stalled", 7, 100, BrokerFrameKind.Error)]
     [DataRow("missing", 7, 100, BrokerFrameKind.Error)]
+    [DataRow("tip changed", 7, 100, BrokerFrameKind.Error)]
+    [DataRow("tip regressed", 7, 100, BrokerFrameKind.Error)]
     public async Task Window_Failure_UsesOnlyTheJournalObservation(string fault, int identifier, int first, object terminal)
     {
         using var section = new RecordingBlockSectionWriter(new FakeTimeProvider());
         using var observation = JournalIsolation.OverrideJournalWindow(_ =>
             new SyntheticJournalWindow((ulong)identifier, first, 3000, 4096, 32768));
+        UsnJournalCursor? tip = fault switch
+        {
+            "tip changed" => new UsnJournalCursor(8, 1100),
+            "tip regressed" => Armed with { NextUsn = Armed.NextUsn - 1 },
+            _ => null
+        };
         var options = Window([JournalEntries.Create(20, 1020, Added.Name, Toggle)],
-            (_, _) => fault == "missing" ? null : throw new UnauthorizedAccessException("layout denied"));
+            (_, _) => fault == "missing" ? null : throw new UnauthorizedAccessException("layout denied"), tip: tip);
         options = fault switch
         {
             "journal" => options with { ReadJournal = (_, _, _) => throw new IOException("read denied") },

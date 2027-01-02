@@ -104,6 +104,58 @@ public sealed class FileEntryOpenExceptionTests
     }
 
     [TestMethod]
+    public async Task OpenById_StaleIdRejectsAndClosesANonSymlinkFallback()
+    {
+        using var temporaryFile = new TempFile("mftlib-open-fallback");
+        var path = temporaryFile.Path;
+        await using var scope = new MftEntryScope(path);
+        SafeFileHandle? fallback = null;
+        Kernel32.Hooks._openFileById = (_, _, _, flags) =>
+        {
+            if ((flags & Kernel32.FileFlagOpenReparsePoint) != 0)
+            {
+                return fallback = File.OpenHandle(path);
+            }
+
+            Marshal.SetLastPInvokeError(87);
+            return new SafeFileHandle(new IntPtr(-1), ownsHandle: true);
+        };
+
+        try
+        {
+            var failure = Assert.ThrowsExactly<FileNotFoundException>(() => scope.Entry.Open(FileAccess.Read).Dispose());
+
+            Assert.Contains("Win32 error 87", failure.Message);
+            Assert.IsTrue(fallback?.IsClosed);
+        }
+        finally
+        {
+            fallback?.Dispose();
+        }
+    }
+
+    [TestMethod]
+    public async Task OpenStream_ClosesTheHandleWhenStreamConstructionFails()
+    {
+        using var temporaryFile = new TempFile("mftlib-open-stream-failure");
+        var path = temporaryFile.Path;
+        await using var scope = new MftEntryScope(path);
+        SafeFileHandle? synchronous = null;
+        Kernel32.Hooks._openFileById = (_, _, _, _) => synchronous = File.OpenHandle(path);
+
+        try
+        {
+            Assert.ThrowsExactly<ArgumentException>(() =>
+                scope.Entry.OpenStream(FileAccess.Read, FileOptions.Asynchronous).Dispose());
+            Assert.IsTrue(synchronous?.IsClosed);
+        }
+        finally
+        {
+            synchronous?.Dispose();
+        }
+    }
+
+    [TestMethod]
     public async Task OpenStream_ADirectoryEntry_BothRoutesThrowEntryIsDirectoryAndOpenNothing()
     {
         using var fixture = new IndexTreeFixture();

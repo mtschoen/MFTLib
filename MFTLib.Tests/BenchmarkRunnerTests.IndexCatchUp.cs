@@ -67,6 +67,23 @@ public partial class BenchmarkRunnerTests
     }
 
     [TestMethod]
+    [DataRow(false, "Expected hard link 'added-link-0000000.txt' on record 6 after catch-up.")]
+    [DataRow(true, "Removed hard link 'link-0001.dat' on record 6 survived catch-up.")]
+    public void LinkPlan_Verify_IdentifiesAnUnappliedLinkChange(bool startsWithLink, string expected)
+    {
+        var plan = CatchUpLinkPlan.Build(1, startsWithLink ? new SyntheticLinkOptions(1, 1) : default,
+            hardLinkShare: 1);
+        using var scan = plan.OpenScan();
+        using var block = TestBlocks.Create(producer: ProducerKind.Mft, rootRow: 5);
+        MftBlockScan.WriteToBlock(block, new BlockStamp(BenchmarkRunner.CatchUpStart, new FakeTimeProvider()),
+            scan, new MftScanOptions(), default, TestContext.CancellationToken);
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => plan.Verify(block));
+
+        Assert.AreEqual(expected, failure.Message);
+    }
+
+    [TestMethod]
     public async Task CatchUpVolumeAccess_WatchVolume_UnexpectedStartCursor_Throws()
     {
         var batches = BenchmarkRunner.MakeCatchUpBatches(1);

@@ -116,9 +116,10 @@ internal sealed class CatchUpLinkPlan
                 continue;
             }
 
-            if (nextToggleRemoves && TryDequeueRemovableLink(removableRecords, activeLinksByRecord,
-                    out var removeRecord, out var removeName))
+            if (nextToggleRemoves)
             {
+                var removeRecord = removableRecords.Dequeue();
+                var removeName = activeLinksByRecord[removeRecord].Dequeue();
                 entries[offset] = MakeEntry(removeRecord, usn, UsnReason.HardLinkChange | UsnReason.Close, removeName);
                 removedLinks.Add((removeRecord, removeName));
                 linkRemoves++;
@@ -141,23 +142,6 @@ internal sealed class CatchUpLinkPlan
         }
 
         return (entries, removedLinks, linkAdds, linkRemoves);
-    }
-
-    static bool TryDequeueRemovableLink(Queue<uint> removableRecords,
-        Dictionary<uint, Queue<string>> activeLinksByRecord, out uint record, out string name)
-    {
-        while (removableRecords.TryDequeue(out record))
-        {
-            if (activeLinksByRecord.TryGetValue(record, out var links) && links.TryDequeue(out var found))
-            {
-                name = found;
-                return true;
-            }
-        }
-
-        record = 0;
-        name = string.Empty;
-        return false;
     }
 
     static UsnJournalEntry MakeEntry(uint recordNumber, long usn, UsnReason reason, string fileName) =>

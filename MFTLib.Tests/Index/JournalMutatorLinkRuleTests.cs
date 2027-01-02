@@ -190,6 +190,34 @@ public sealed class JournalMutatorLinkRuleTests : IDisposable
     }
 
     [TestMethod]
+    public void AnOldNameWithAnOutOfRangeParent_ClearsTheFlagInsteadOfRenamingARealLink()
+    {
+        _journal.Seed(Linked, InA("a"), InB("b"));
+        var wideParent = InA("a") with { ParentRecordNumber = (1UL << 32) | FolderA };
+
+        var changes = _journal.Apply([Record(InA("a"), UsnReason.RenameOldName)],
+            [Record(wideParent, UsnReason.RenameOldName), Record(InB("c"), UsnReason.RenameNewName)]);
+
+        CollectionAssert.AreEqual(new[] { "Created B/c" }, changes);
+        AssertNames("A/a", "B/b", "B/c");
+    }
+
+    [TestMethod]
+    public void ALinkedRenameThatRunsOutOfNameSpace_LeavesBothNamesForRetry()
+    {
+        using var journal = new LinkJournal(namePoolCapacity: 128);
+        journal.Seed(Linked, InA("a"), InB("b"));
+        var records = journal.Number(Rename(Linked, InB("b"), InB(new string('x', 192))));
+
+        var result = journal.ApplyUntilRefusal(records);
+
+        Assert.AreEqual(WriteRefusal.NamePool, result.Refusal?.Reason);
+        Assert.AreEqual(1, result.Refusal?.Index);
+        Assert.IsEmpty(result.Changes);
+        CollectionAssert.AreEqual(new[] { "A/a", "B/b" }, journal.NamesOf(FirstFile));
+    }
+
+    [TestMethod]
     [DataRow(false, DisplayName = "all names live")]
     [DataRow(true, DisplayName = "first name deleted")]
     public void AWrite_UpdatesAndReportsEveryLiveName(bool firstNameDeleted)

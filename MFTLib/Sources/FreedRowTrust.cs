@@ -107,7 +107,6 @@ sealed class FreedRowTrust
     // linking to itself. Meeting any pending row therefore closes a cycle, which never reaches the root.
     int Resolve(uint origin, CancellationToken cancellationToken)
     {
-        var rowCount = Block.RowCount;
         var current = origin;
         var previous = origin;
         var pendingCount = 0;
@@ -126,12 +125,7 @@ sealed class FreedRowTrust
                 break;
             }
 
-            if (current >= rowCount)
-            {
-                verdict = Untrusted;
-                break;
-            }
-
+            // The origin was written, and TrustsParentHop only admits an unwritten row for the root.
             var known = _verdicts[current];
             if (known != Unresolved)
             {

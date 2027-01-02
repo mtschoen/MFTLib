@@ -54,4 +54,17 @@ public sealed class FileBlockStoreTests
             Assert.IsTrue(File.Exists(path));
         }
     }
+
+    [TestMethod]
+    public void Extend_AReadOnlyBackingHandle_FailsAndClosesTheHandle()
+    {
+        using var temporary = new TempFile("mftlib-extend-read-only");
+        using var handle = File.OpenHandle(temporary.Path, access: FileAccess.Read);
+
+        var failure = Assert.Throws<Exception>(() => FileMapping.Extend(handle, 8192));
+
+        Assert.IsTrue(failure is IOException or UnauthorizedAccessException, failure.GetType().Name);
+        Assert.IsTrue(handle.IsClosed);
+        Assert.AreEqual(0L, new FileInfo(temporary.Path).Length);
+    }
 }
