@@ -149,9 +149,11 @@ public sealed class FileIndexSetTests
         await using var sibling = await OpenWalkAsync(siblingPath, Token);
         var set = new FileIndexSet([outer, sibling]);
 
-        var roots = set.Search(new SearchQuery(".txt"), Token).Select(entry => entry.Root).Distinct().ToArray();
+        var matches = set.Search(new SearchQuery(".txt"), Token);
 
-        Assert.HasCount(2, roots);
+        Assert.AreSequenceEqual([outer.Status.Root, outer.Status.Root, sibling.Status.Root],
+            [.. matches.Select(entry => entry.Root)]);
+        Assert.AreEqual(matches.Count, ((List<FileEntry>)matches).Capacity, "the member merge reserves the result once");
     }
 
     [TestMethod]

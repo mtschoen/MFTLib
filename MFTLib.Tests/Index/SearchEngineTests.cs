@@ -245,12 +245,14 @@ public class SearchEngineTests
     public async Task Search_OverALargeRootUsesEveryPartitionAndFindsEveryMatch()
     {
         const int fileCount = (int)ScanPartitioning.SingleThreadedRowThreshold + 1024;
+        const int matchCount = fileCount - 257;
         using var builder = new SyntheticBlockBuilder('Y', slotCapacity: (uint)fileCount + 8,
             namePoolCapacity: (uint)fileCount * 32);
         var root = builder.AddRoot();
         for (var index = 0; index < fileCount; index++)
         {
-            builder.AddRow($"file{index}.dat", root, RowFlags.InUse, index, Older, sequenceNumber: 0);
+            var extension = index < matchCount ? ".dat" : ".skip";
+            builder.AddRow($"file{index}{extension}", root, RowFlags.InUse, index, Older, sequenceNumber: 0);
         }
 
         builder.Complete(Newer);
@@ -261,7 +263,11 @@ public class SearchEngineTests
         {
             Assert.IsGreaterThanOrEqualTo(ScanPartitioning.SingleThreadedRowThreshold, block.Header.RowCount);
             var results = SearchEngine.Search(PinnedRootBlock.Current(rootBlock), new SearchQuery("*.dat", NameMatchMode.Glob), admittedViewRow: null, cancellationToken: TestContext.CancellationToken);
-            Assert.HasCount(fileCount, results);
+            Assert.HasCount(matchCount, results);
+            if (Environment.ProcessorCount > 1)
+            {
+                Assert.AreEqual(results.Count, results.Capacity, "the partition merge reserves the result once");
+            }
         }
         finally
         {

@@ -168,11 +168,28 @@ public sealed class FileIndexSet
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var results = new List<FileEntry>();
-        foreach (var index in SelectOutermostAvailable())
+        var selected = SelectOutermostAvailable();
+        var perMember = new List<IReadOnlyList<FileEntry>>(selected.Length);
+        var total = 0;
+        foreach (var index in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.AddRange(index.Search(query, cancellationToken));
+            var matches = index.Search(query, cancellationToken);
+            perMember.Add(matches);
+            total = checked(total + matches.Count);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (perMember.Count == 1)
+        {
+            return perMember[0];
+        }
+
+        var results = new List<FileEntry>(total);
+        foreach (var matches in perMember)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            results.AddRange(matches);
         }
 
         cancellationToken.ThrowIfCancellationRequested();

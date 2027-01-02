@@ -225,9 +225,9 @@ public class LookupEngineTests
         var root = builder.AddRoot();
         for (var index = 0; index < sharedCount; index++)
         {
-            // Every 1000th shared-name row is a tombstone and every 777th is not in use: both stay candidates, so
-            // verification must reject them.
-            var flags = index % 1000 == 0 ? RowFlags.InUse | RowFlags.Tombstone
+            // Tombstones and unused rows stay candidates. The tombstones at the tail also make the
+            // last partition merge smaller than the earlier ones.
+            var flags = index % 1000 == 0 || index >= sharedCount - 257 ? RowFlags.InUse | RowFlags.Tombstone
                 : index % 777 == 0 ? RowFlags.None
                 : RowFlags.InUse;
             builder.AddRow("shared.dat", root, flags, index, Moment, sequenceNumber: 0);
@@ -248,6 +248,7 @@ public class LookupEngineTests
                 [.. reference.Select(entry => entry.RowIndex)], [.. found.Select(entry => entry.RowIndex)]);
             Assert.IsTrue(found.Select(entry => entry.RowIndex).SequenceEqual(found.Select(entry => entry.RowIndex).Order()),
                 "results stay in ascending row order across the partitions");
+            Assert.AreEqual(found.Count, found.Capacity, "the partition merge reserves the result once");
         }
         finally
         {

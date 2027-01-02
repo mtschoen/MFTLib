@@ -214,6 +214,23 @@ static class RowScanCore
             perPartition[index] = local;
         }, scan.CancellationToken);
 
+        MergePartitions(perPartition, destination);
+    }
+
+    // Reserve once so concatenating large partitions does not leave discarded large object heap arrays.
+    static void MergePartitions(List<FileEntry>[] perPartition, List<FileEntry> destination)
+    {
+        var total = destination.Count;
+        foreach (var local in perPartition)
+        {
+            total = checked(total + local.Count);
+        }
+
+        if (total > destination.Capacity)
+        {
+            destination.Capacity = total;
+        }
+
         foreach (var local in perPartition)
         {
             destination.AddRange(local);
@@ -270,10 +287,7 @@ static class RowScanCore
             perPartition[index] = local;
         }, scan.CancellationToken);
 
-        foreach (var local in perPartition)
-        {
-            destination.AddRange(local);
-        }
+        MergePartitions(perPartition, destination);
     }
 
     internal static void RunParallel(int partitionCount, Action<int> runPartition, CancellationToken cancellationToken)
