@@ -972,7 +972,10 @@ there are half as many distinct names as file rows, capped at half of `E`. Each 
   stored. The phases are then timed with `NameCompaction.CopyNames` and with the verbatim name copy. Each block
   states whether the default plan compacts this growth.
 - `growth-burst` (plus `growth-links-burst` when link options are supplied): S creates through the journal apply path (`FileIndex.ApplyJournalEntriesAsync`, the core a pump
-  runs), in 4,096-record batches over the slot headroom (and hard-link adds past `LinkCapacity` for `growth-links-burst`). Every other create interns a new name. The block grows
+  runs), in 4,096-record batches over the slot headroom. Every other create interns a new name. `growth-links-burst` instead
+  adds hard links past `LinkCapacity` in 8-record batches, after 64 unmeasured creates: its growth lands in the first link
+  batch, so the warm-up keeps the session's first-use cost out of the pause and the small batches leave plain ones to compare
+  with. It reports no `Time per row`. The block grows
   each time the delta (or link region) fills. A growth's pause is the time its batch took beyond the
   median batch that did not grow. The growth-step hooks split out the copy (replacement created to copied) and the
   renames and publication. The report lists each growth's diagnostics line, the bytes copied (the used bytes written

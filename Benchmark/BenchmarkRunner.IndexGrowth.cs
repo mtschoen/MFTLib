@@ -53,6 +53,8 @@ public partial class BenchmarkRunner
                 {
                     await using var session = await GrowthSession.OpenAsync(basePath,
                         WorkDirectory(directory, $"link-burst-{iteration}"), _timeProvider).ConfigureAwait(false);
+                    // The growth lands in the first link batch, so an unmeasured apply absorbs the session's first-use cost.
+                    await session.ApplyAsync(volume.LinkBurstWarmUpBatches()).ConfigureAwait(false);
                     linkBursts.Add(await session.ApplyAsync(volume.LinkBurstBatches()).ConfigureAwait(false));
                 }
 
@@ -217,7 +219,11 @@ public partial class BenchmarkRunner
             $"  Final: {final.SlotCapacity} slots, {final.NameEntryCapacity} name entries, {final.NamePoolCapacity} name-pool bytes, {final.DeltaCapacity} delta entries; capacity exhausted: {(first.CapacityExhausted ? "yes" : "no")}"));
         var totalPauses = bursts.Select(burst => burst.PauseMilliseconds).ToArray();
         LogMedian("Total pause (growing batches beyond the median plain batch)", totalPauses);
-        _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(Median(totalPauses), (ulong)Math.Max(1, first.Changes)));
+        // Only a create adds a row; the link burst's few adds would divide one whole-block copy into a meaningless figure.
+        if (operationLabel == "Creates")
+        {
+            _output.WriteLine(SyntheticLinkOptions.FormatTimePerRow(Median(totalPauses), (ulong)Math.Max(1, first.Changes)));
+        }
     }
 
     /// <summary>The part of a growth diagnostics line after the block path: the refused region, any compaction and the new capacities.</summary>

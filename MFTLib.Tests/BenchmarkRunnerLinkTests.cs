@@ -166,6 +166,10 @@ public sealed class BenchmarkRunnerLinkTests
         Assert.Contains("  Time per row: ", linkedReport);
         Assert.Contains("--- growth-links-burst ---", linkedReport);
         Assert.Contains("refused by the Links region", linkedReport);
+        // A burst with no plain batch has nothing to measure its pause against and reports zero.
+        var linkBurst = ExtractSection(linkedReport, "growth-links-burst");
+        Assert.DoesNotContain("median: 0.000 ms", linkBurst, linkedReport);
+        Assert.DoesNotContain("Time per row", linkBurst, linkedReport);
 
         var zeroBytes = ParseFieldUInt64(ExtractSection(zeroReport, "growth-links"), @"Bytes written: ([0-9]+)");
         var linkedBytes = ParseFieldUInt64(ExtractSection(linkedReport, "growth-links"), @"Bytes written: ([0-9]+)");

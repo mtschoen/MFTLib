@@ -15,6 +15,11 @@ sealed class GrowthSyntheticVolume
     internal const ulong JournalIdentifier = 7;
     const long StartUsn = 4096;
     const int BatchSize = 4096;
+
+    /// <summary>Small enough that the link burst has plain batches for its growing batch's pause to be measured against.</summary>
+    const int LinkBurstBatchSize = 8;
+
+    const uint LinkBurstWarmUpCreates = 64;
     const uint RootRow = 5;
     const uint FirstFileRow = 6;
 
@@ -160,6 +165,11 @@ sealed class GrowthSyntheticVolume
         Batch(creates, (create, usn) => Create(create, HeadroomRows,
             create % 2 == 0 ? NewName("burst", create) : BaseName(create % DistinctNames), usn));
 
+    /// <summary>Creates that need no link row, applied before the link burst and left unmeasured.</summary>
+    internal IEnumerable<UsnJournalEntry[]> LinkBurstWarmUpBatches() =>
+        Batch(LinkBurstWarmUpCreates, (create, usn) => Create(create, HeadroomRows,
+            NewName("warm-up", create), usn), LinkBurstBatchSize);
+
     /// <summary>
     ///     A burst of hard-link adds past <see cref="BlockCapacities.LinkCapacity" />, forcing a watch link-region growth copy.
     /// </summary>
@@ -168,7 +178,8 @@ sealed class GrowthSyntheticVolume
         var adds = checked(Capacities.LinkCapacity - LinkRows + 64u);
         var fileCount = Rows - FirstFileRow;
         return Batch(adds, (index, usn) => Entry(FirstFileRow + (index % fileCount), 1,
-            NewName("burst-link", index), UsnReason.HardLinkChange | UsnReason.Close, usn));
+            NewName("burst-link", index), UsnReason.HardLinkChange | UsnReason.Close,
+            usn + LinkBurstWarmUpCreates), LinkBurstBatchSize);
     }
 
     internal static IEnumerable<UsnJournalEntry[]> FirstLinkBatches() =>
@@ -190,11 +201,12 @@ sealed class GrowthSyntheticVolume
         }
     }
 
-    static IEnumerable<UsnJournalEntry[]> Batch(uint count, Func<uint, long, UsnJournalEntry> entry)
+    static IEnumerable<UsnJournalEntry[]> Batch(uint count, Func<uint, long, UsnJournalEntry> entry,
+        int batchSize = BatchSize)
     {
-        for (uint start = 0; start < count; start += BatchSize)
+        for (uint start = 0; start < count; start += (uint)batchSize)
         {
-            var batch = new UsnJournalEntry[Math.Min(BatchSize, count - start)];
+            var batch = new UsnJournalEntry[Math.Min(batchSize, count - start)];
             for (var offset = 0u; offset < batch.Length; offset++)
             {
                 batch[offset] = entry(start + offset, StartUsn + 1 + start + offset);
