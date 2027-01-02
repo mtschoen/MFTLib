@@ -101,7 +101,7 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
         records[14] = new DumpRecord("big.bin", 6) { Size = 200_000_000, NonResidentData = true };
         var dump = MftDumpFixture.WriteFile(directory.Path, MftDumpFixture.Build(1024, 16, records));
 
-        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--dump", dump, "--exact-many-records", "16",
+        Assert.AreEqual(0, await runner.RunAsync(["mft-enumeration", "--dump", dump, "--exact-many-records", "64",
             "--iterations", "1"]), outputWriter.ToString());
 
         var output = outputWriter.ToString();
@@ -124,7 +124,7 @@ public sealed class BenchmarkRunnerMftEnumerationSavedDumpTests
         // The root's children: $MFT, documents, sizeless.bin and .git; the root is not its own child.
         AssertMatchBlock(output, "mft-enumeration-children-large", 4);
         // Exact-many reads a generated dump of its own, so its count is the generator's, not the fixture's.
-        Assert.MatchesRegex(@"--- mft-enumeration-exact-many ---\r?\n  Median: [0-9.]+ ms; Records: 16; Matches: [1-9][0-9]*; Above", output);
+        Assert.MatchesRegex(@"--- mft-enumeration-exact-many ---\r?\n  Median: [0-9.]+ ms; Records: 64; Matches: [1-9][0-9]*; Above", output);
         Assert.Contains("Above 65536 (parallel candidate path): no", output);
         foreach (var block in BenchmarkRunnerTests.MftEnumerationShapeBlocks)
         {

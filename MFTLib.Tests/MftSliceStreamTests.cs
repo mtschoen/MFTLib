@@ -434,4 +434,47 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
 
         Assert.AreEqual(0L, again.Finish().RecordsOmitted, "the input is still readable after an unstarted stream was released");
     }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public void TimingsAndTotalRecords_RequireSuccessfulFinishAndReportParseCounters()
+    {
+        const ulong recordCount = 256;
+        var path = WriteSynthetic(recordCount);
+        using var input = MftDumpInput.Open(path);
+
+        using (var unstarted = input.OpenSliceStream(null, null, TestContext.CancellationToken))
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = unstarted.Timings);
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = unstarted.TotalRecords);
+        }
+
+        using (var cts = new CancellationTokenSource())
+        {
+            cts.Cancel();
+            using var cancelled = input.OpenSliceStream(null, null, cts.Token);
+            foreach (var slice in cancelled.Slices())
+            {
+                slice.Return();
+            }
+
+            Assert.ThrowsExactly<OperationCanceledException>(() => cancelled.Finish());
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = cancelled.Timings);
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = cancelled.TotalRecords);
+        }
+
+        using var stream = input.OpenSliceStream(null, null, TestContext.CancellationToken);
+        foreach (var slice in stream.Slices())
+        {
+            slice.Return();
+        }
+
+        stream.Finish();
+        var timings = stream.Timings;
+        Assert.AreEqual(recordCount, stream.TotalRecords);
+        Assert.IsGreaterThanOrEqualTo(TimeSpan.Zero, timings.NativeTotal);
+        Assert.IsGreaterThanOrEqualTo(timings.NativeIo, timings.NativeTotal);
+        Assert.IsGreaterThanOrEqualTo(timings.NativeFixup, timings.NativeTotal);
+        Assert.IsGreaterThanOrEqualTo(timings.NativeParse, timings.NativeTotal);
+    }
 }

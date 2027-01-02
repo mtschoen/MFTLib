@@ -30,7 +30,8 @@ public partial class DumpParseNativeTests
         foreach (var record in records)
         {
             Assert.AreEqual((ushort)(record.RecordNumber + 1), record.SequenceNumber, $"record {record.RecordNumber}");
-            Assert.AreEqual((ushort)0, record.ParentSequenceNumber, $"parent of record {record.RecordNumber}");
+            Assert.AreEqual((ushort)(record.ParentRecordNumber + 1), record.ParentSequenceNumber,
+                $"parent of record {record.RecordNumber}");
         }
     }
 

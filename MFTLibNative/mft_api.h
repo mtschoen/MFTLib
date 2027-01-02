@@ -252,7 +252,8 @@ static_assert(sizeof(MftInlineReaderInfo) == 8 + 2 * MFT_ERROR_MESSAGE_UNITS,
 static_assert(sizeof(MftInlineReadResult) == 48 + 2 * MFT_ERROR_MESSAGE_UNITS,
               "MftInlineReadResult is five 64-bit counters, two 32-bit fields and 256 UTF-16 message units");
 
-// Options for the synthetic MFT generator. All-zero values preserve the single-name output.
+// Options for the synthetic MFT generator. All option combinations (including default seed 0, zero links)
+// use the same seeded layout.
 struct MftSyntheticOptions {
     uint64_t seed;
     // Share of files that receive extra names, in parts per million [0, 1000000].

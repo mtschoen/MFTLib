@@ -25,12 +25,34 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
     }
 
     [TestMethod]
-    public void Generate_DefaultOptions_PreservesLegacyByteHash()
+    public void Generate_DefaultOptions_UsesUnifiedSeededLayoutMatchingBaseOnlyLinkedRun()
     {
         var bytes = NativeTestHooks.GenerateSyntheticMftBytes(1024);
+        var explicitDefault = NativeTestHooks.GenerateSyntheticMftBytes(1024, options: new MftSyntheticOptions());
 
-        Assert.AreEqual("716b83ae4e2fa5b3e67ff07cd948edc97839a7736e95ee3a2d54ae36c8426fbe",
+        Assert.AreSequenceEqual(bytes, explicitDefault);
+        Assert.AreEqual("75266e10ebc590d186d5201234db84ffbb6bd4f1ea6447fe321f0b094bb0340f",
             Convert.ToHexStringLower(SHA256.HashData(bytes)));
+
+        var linkedBytes = NativeTestHooks.GenerateSyntheticMftBytes(
+            1024, options: new MftSyntheticOptions(LinkedFileShare: 0.25, ExtraNamesPerLinkedFile: 2));
+        var defaultDecoded = DecodeRawMft(bytes, 1024);
+        var linkedDecoded = DecodeRawMft(linkedBytes, 1024);
+
+        Assert.AreEqual(0, defaultDecoded.LinkedBaseCount);
+        Assert.AreEqual(0, defaultDecoded.ExtraLinkCount);
+        Assert.IsGreaterThan(0, linkedDecoded.LinkedBaseCount);
+        Assert.IsGreaterThan(0, linkedDecoded.ExtraLinkCount);
+        Assert.AreEqual(0, linkedDecoded.ExtensionNameCount);
+        Assert.IsTrue(defaultDecoded.LiveFileRecords.SetEquals(linkedDecoded.LiveFileRecords));
+        Assert.AreSequenceEqual(
+            defaultDecoded.ExpectedNames.Select(entry => entry.RecordNumber).ToArray(),
+            linkedDecoded.ExpectedNames.Select(entry => entry.RecordNumber).Distinct().ToArray());
+        var linkedNameSet = linkedDecoded.ExpectedNames.ToHashSet();
+        Assert.IsTrue(defaultDecoded.ExpectedNames.All(linkedNameSet.Contains),
+            "Every primary row in the default run must appear unchanged in the seed-0 base-only linked run.");
+        Assert.IsTrue(defaultDecoded.AllParentSequencesNonZero,
+            "Unified seeded layout must populate non-zero parent sequence numbers on every primary name.");
     }
 
     [TestMethod]
@@ -280,7 +302,8 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
         int LinkedBaseCount,
         int ExtraLinkCount,
         int ExtensionNameCount,
-        int AttributeListBaseCount);
+        int AttributeListBaseCount,
+        bool AllParentSequencesNonZero);
 
     sealed class RawMftAccumulator
     {
@@ -289,6 +312,7 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
         internal readonly Dictionary<ulong, HashSet<(uint Parent, string Name)>> _namesByRecord = [];
         internal readonly List<(ulong BaseRecord, ushort BaseSequence, uint Parent, string Name)> _extensionNames = [];
         internal int _attributeListBaseCount;
+        internal bool _allParentSequencesNonZero = true;
     }
 
     static void DecodeRawRecord(Span<byte> scratch, ulong recordNumber, RawMftAccumulator accumulator)
@@ -310,7 +334,11 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
         var baseSequence = BinaryPrimitives.ReadUInt16LittleEndian(scratch[0x26..]);
         var baseRecord = baseLow | ((ulong)baseHigh << 32);
         var recordNames = new List<(uint Parent, string Name)>();
-        var hasAttributeList = ReadRecordNames(scratch, recordNames);
+        var hasAttributeList = ReadRecordNames(scratch, recordNames, out var allParentSequencesNonZero);
+        if (!allParentSequencesNonZero)
+        {
+            accumulator._allParentSequencesNonZero = false;
+        }
         if (baseRecord != 0 || baseSequence != 0)
         {
             foreach (var (parent, name) in recordNames)
@@ -386,7 +414,7 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
 
         expected.Sort();
         return new DecodedMft(expected, accumulator._liveFileRecords, linkedBaseCount, extraLinkCount,
-            extensionNameCount, accumulator._attributeListBaseCount);
+            extensionNameCount, accumulator._attributeListBaseCount, accumulator._allParentSequencesNonZero);
     }
 
     static bool TryUnfixRecord(Span<byte> record)
@@ -419,9 +447,11 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
         return true;
     }
 
-    static bool ReadRecordNames(ReadOnlySpan<byte> record, List<(uint Parent, string Name)> names)
+    static bool ReadRecordNames(ReadOnlySpan<byte> record, List<(uint Parent, string Name)> names,
+        out bool allParentSequencesNonZero)
     {
         var hasAttributeList = false;
+        allParentSequencesNonZero = true;
         var offset = (int)BinaryPrimitives.ReadUInt16LittleEndian(record[0x14..]);
         while (offset + 4 <= record.Length)
         {
@@ -449,6 +479,12 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
                 if (nameNamespace != 2)
                 {
                     var parent = BinaryPrimitives.ReadUInt32LittleEndian(value);
+                    var parentSequence = BinaryPrimitives.ReadUInt16LittleEndian(value.Slice(6));
+                    if (parentSequence == 0)
+                    {
+                        allParentSequencesNonZero = false;
+                    }
+
                     var nameLength = value[64];
                     var name = Encoding.Unicode.GetString(value.Slice(66, nameLength * 2));
                     names.Add((parent, name));

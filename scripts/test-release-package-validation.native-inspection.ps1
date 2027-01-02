@@ -52,6 +52,39 @@ $script:disassemblyOutput = @(
 $script:disassemblyExitCode = 0
 Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0'
 $passed++
+
+# Inline .text jump-table RVA bytes after a function epilogue can decode as bogus VEX/EVEX
+# instructions (e.g. 0x0002C4xx RVAs in UCRT strpbrk). Skip data at/after the table start
+# while still rejecting AVX before the table or in any following symbol.
+$inlineJumpTableFunction = @(
+    'strpbrk:',
+    '  000000018002C22E: 48 8D 35 CB 3D FD  lea         rsi,[180000000h]',
+    '  000000018002C44D: 8B 8C 96 98 C5 02  mov         ecx,dword ptr [rsi+rdx*4+2C598h]',
+    '  000000018002C518: C3                 ret',
+    '  000000018002C5E1: C4 02 00 50 C4     vpdpwuud    xmm8,xmm15,xmm12'
+)
+$script:disassemblyOutput = $script:baselineDisassembly + $inlineJumpTableFunction
+Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0'
+$passed++
+
+$script:disassemblyOutput = $script:baselineDisassembly + @(
+    'strpbrk:',
+    '  000000018002C22E: 48 8D 35 CB 3D FD  lea         rsi,[180000000h]',
+    '  000000018002C44D: 8B 8C 96 98 C5 02  mov         ecx,dword ptr [rsi+rdx*4+2C598h]',
+    '  000000018002C500: C5 F8 77           vzeroupper',
+    '  000000018002C518: C3                 ret',
+    '  000000018002C5E1: C4 02 00 50 C4     vpdpwuud    xmm8,xmm15,xmm12'
+)
+Assert-Rejected { Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0' } 'strpbrk at 000000018002C500'
+$passed++
+
+$script:disassemblyOutput = $script:baselineDisassembly + $inlineJumpTableFunction + @(
+    'NextFunction:',
+    '  000000018002C600: C5 F8 77           vzeroupper'
+)
+Assert-Rejected { Assert-ReleasePackages $mftLibPackage $testExtensionsPackage '0.3.0' } 'NextFunction'
+$passed++
+
 $script:disassemblyOutput = $script:baselineDisassembly
 $script:disassemblyExitCode = 0
 

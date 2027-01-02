@@ -16,18 +16,6 @@
 #include "mft_fixture.h"
 
 namespace {
-constexpr std::array<const wchar_t*, 16> fileNames = {
-    L"README.md",    L"index.html", L"main.cpp",   L"package.json", L"Makefile",  L"config.yaml",
-    L"data.bin",     L"icon.png",   L"setup.py",   L"app.js",       L"style.css", L"test.go",
-    L"build.gradle", L"Cargo.toml", L"Program.cs", L"pom.xml",
-};
-constexpr std::array<const wchar_t*, 16> directoryNames = {
-    L"src", L"bin",     L"obj",    L"node_modules", L".git",   L"build", L"docs", L"tests",
-    L"lib", L"include", L"assets", L"scripts",      L"config", L"data",  L"temp", L"cache",
-};
-constexpr int fileNameCount = 16;
-constexpr int directoryNameCount = 16;
-
 // Descriptor for one synthetic record, bundled so the several u64/u16 fields
 // cannot be transposed at the call site.
 struct SyntheticRecordSpec {
@@ -71,10 +59,6 @@ bool NormalizeSyntheticOptions(const MftSyntheticOptions* options, MftSyntheticO
     }
     *normalized = *options;
     return true;
-}
-
-bool UsesLegacyLayout(const MftSyntheticOptions& options) {
-    return options.seed == 0ULL && options.extraNamesPerLinkedFile == 0U;
 }
 
 void ApplyUSAProtection(uint8_t* record, const uint16_t usn) {
@@ -271,45 +255,39 @@ void BuildSyntheticRecord(uint8_t* record, const SyntheticRecordSpec& spec, uint
 #include "mft_synthetic.links.cpp"
 #undef AISLOP_TU_FRAGMENT_SYNTHETIC
 
-// Build one synthetic record at recordIndex into `record`. The local PRNG is
-// seeded deterministically from recordIndex, so each record is reproducible and
-// independent (workers need no shared state). The exact order of nextRandom() calls
-// is load-bearing - it determines record contents the parser-side tests assert on.
-void BuildRecordForIndex(uint8_t* record, const uint32_t recordSize, const uint64_t recordIndex) {
-    uint64_t randomState = 12345678901ULL ^ (recordIndex * 6364136223846793005ULL + 1);
-    auto nextRandom = [&randomState]() -> uint32_t {
-        randomState ^= randomState << 13;
-        randomState ^= randomState >> 7;
-        randomState ^= randomState << 17;
-        return static_cast<uint32_t>(randomState & 0xFFFFFFFF);
-    };
+void BuildSeededRange(uint8_t* buffer, const BatchParameters& parameters, const SliceRange range) {
+    const SeededSliceTarget target{buffer, parameters.baseIndex, parameters.baseIndex + range.start,
+                                   parameters.baseIndex + range.end};
+    const uint32_t recordSize = parameters.recordSize;
+    const MftSyntheticOptions& options = parameters.options;
+    const LinkPackingPlan plan = ComputeLinkPackingPlan(recordSize, options.extraNamesPerLinkedFile);
 
-    const uint32_t randomValue = nextRandom();
+    for (uint64_t recordIndex = target.globalStart; recordIndex < target.globalEnd && recordIndex < 6ULL;
+         recordIndex++) {
+        uint64_t state =
+            (12345678901ULL ^ (options.seed * 0xBF58476D1CE4E5B9ULL)) ^ ((recordIndex * 6364136223846793005ULL) + 1ULL);
+        if (state == 0ULL) {
+            state = 12345678901ULL;
+        }
+        (void)StepRandom32(&state);
+        uint8_t* record = target.at(recordIndex, recordSize);
+        if (recordIndex < 5ULL) {
+            BuildSyntheticRecord(record, {recordIndex, 0, kRecordInUse, L"$MFT", 4, 0, recordSize, 1}, &state);
+        } else {
+            BuildSyntheticRecord(record, {recordIndex, 5, kRecordInUse | kRecordDirectory, L".", 1, 0, recordSize, 6},
+                                 &state);
+        }
+    }
 
-    if (recordIndex < 5) {
-        BuildSyntheticRecord(record, {recordIndex, 0, kRecordInUse, L"$MFT", 4, 0, recordSize}, &randomState);
-    } else if (recordIndex == 5) {
-        BuildSyntheticRecord(record, {recordIndex, 5, kRecordInUse | kRecordDirectory, L".", 1, 0, recordSize},
-                             &randomState);
-    } else if (randomValue % 100 < 10) {
-        memset(record, 0, recordSize);
-    } else if (randomValue % 100 < 25) {
-        const uint64_t baseRecordNumber = nextRandom() % recordIndex + 1;
-        BuildSyntheticRecord(record, {recordIndex, 0, kRecordInUse, L"ext", 3, baseRecordNumber, recordSize},
-                             &randomState);
-    } else if (randomValue % 100 < 40) {
-        const uint64_t parent = recordIndex < 100 ? 5 : nextRandom() % (recordIndex / 2) + 5;
-        const wchar_t* name = directoryNames[nextRandom() % directoryNameCount];
-        BuildSyntheticRecord(record,
-                             {recordIndex, parent, kRecordInUse | kRecordDirectory, name,
-                              static_cast<uint8_t>(wcslen(name)), 0, recordSize},
-                             &randomState);
-    } else {
-        const uint64_t parent = recordIndex < 100 ? 5 : nextRandom() % (recordIndex / 2) + 5;
-        const wchar_t* name = fileNames[nextRandom() % fileNameCount];
-        BuildSyntheticRecord(
-            record, {recordIndex, parent, kRecordInUse, name, static_cast<uint8_t>(wcslen(name)), 0, recordSize},
-            &randomState);
+    if (target.globalEnd <= 6ULL) {
+        return;
+    }
+
+    const uint64_t rangeStart = target.globalStart > 6ULL ? target.globalStart : 6ULL;
+    const uint64_t firstWindow = (rangeStart - 6ULL) / kSyntheticWindowRecords;
+    const uint64_t lastWindow = (target.globalEnd - 1ULL - 6ULL) / kSyntheticWindowRecords;
+    for (uint64_t windowIndex = firstWindow; windowIndex <= lastWindow; windowIndex++) {
+        BuildSeededWindow(target, parameters, plan, windowIndex);
     }
 }
 
@@ -317,17 +295,8 @@ void GenerateBatch(uint8_t* buffer, const BatchParameters& parameters) {
     if (parameters.batchSize == 0 || parameters.totalRecords == 0) {
         return;
     }
-    const bool legacy = UsesLegacyLayout(parameters.options);
-    ForEachRange(parameters.batchSize, parameters.threadCount, [&](unsigned, const SliceRange range) {
-        if (legacy) {
-            for (uint64_t i = range.start; i < range.end; i++) {
-                BuildRecordForIndex(buffer + static_cast<size_t>(parameters.recordSize) * i, parameters.recordSize,
-                                    parameters.baseIndex + i);
-            }
-        } else {
-            BuildSeededRange(buffer, parameters, range);
-        }
-    });
+    ForEachRange(parameters.batchSize, parameters.threadCount,
+                 [&](unsigned, const SliceRange range) { BuildSeededRange(buffer, parameters, range); });
 }
 
 class SyntheticMftWriter {

@@ -6,11 +6,11 @@ namespace MFTLib;
 
 /// <summary>
 ///     Controls hard-link generation and seeding for <see cref="MftVolume.GenerateSyntheticMFT" />.
-///     The default produces zero extra names and preserves the legacy single-name layout.
+///     All option combinations (including default seed 0, zero links) use the same seeded layout.
 /// </summary>
 /// <param name="LinkedFileShare">Share of generated files in [0, 1] that receive extra names.</param>
 /// <param name="ExtraNamesPerLinkedFile">Extra non-DOS names per linked file in [0, 1023] (up to 1,024 total names).</param>
-/// <param name="Seed">Deterministic seed; zero with zero links keeps the legacy layout.</param>
+/// <param name="Seed">Deterministic seed; all seeds (including 0) use the same seeded generator layout.</param>
 readonly record struct MftSyntheticOptions(
     double LinkedFileShare = 0.0,
     uint ExtraNamesPerLinkedFile = 0,
