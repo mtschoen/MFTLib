@@ -47,7 +47,7 @@ public partial class DumpParseNativeTests
         var path = Path.Combine(TemporaryDirectoryPath, "synthetic.mft");
         MftVolume.GenerateSyntheticMFT(path, 1024, 256);
 
-        Assert.AreEqual("716b83ae4e2fa5b3e67ff07cd948edc97839a7736e95ee3a2d54ae36c8426fbe",
+        Assert.AreEqual("75266e10ebc590d186d5201234db84ffbb6bd4f1ea6447fe321f0b094bb0340f",
             Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))));
     }
 }

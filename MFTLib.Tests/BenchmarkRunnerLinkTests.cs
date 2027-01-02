@@ -31,12 +31,45 @@ public sealed class BenchmarkRunnerLinkTests
             "--seed", "42", "--iterations", "1"
         ]), linkedOut.ToString());
 
-        var zeroReturned = ParseReturnedRecords(zeroOut.ToString());
+        var zeroText = zeroOut.ToString();
+        var zeroReturned = ParseReturnedRecords(zeroText);
         var linkedText = linkedOut.ToString();
         var linkedReturned = ParseReturnedRecords(linkedText);
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", zeroText);
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", linkedText);
         Assert.IsGreaterThan(256UL, linkedReturned, linkedText);
         Assert.IsGreaterThan(zeroReturned, linkedReturned, linkedText);
         Assert.Contains("  Time per row: ", linkedText);
+    }
+
+    [TestMethod]
+    [TestCategory("DumpFile")]
+    public async Task Run_NativeTimings_DefaultAndBaseOnlyLinked_ShareBaseCountsAndAccountForStreamedRows()
+    {
+        await using var zeroOut = new StringWriter();
+        var zeroRunner = CreateSteppingRunner(zeroOut);
+        Assert.AreEqual(0, await zeroRunner.RunAsync(["native-timings", "--synthetic", "256", "--iterations", "1"]),
+            zeroOut.ToString());
+
+        await using var linkedOut = new StringWriter();
+        var linkedRunner = CreateSteppingRunner(linkedOut);
+        Assert.AreEqual(0, await linkedRunner.RunAsync([
+            "native-timings", "--synthetic", "256", "--linked-file-share", "0.25", "--extra-names", "2",
+            "--iterations", "1"
+        ]), linkedOut.ToString());
+
+        var zeroText = zeroOut.ToString();
+        var linkedText = linkedOut.ToString();
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", zeroText);
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", linkedText);
+
+        var (zeroBase, zeroLinks) = ParseStreamedRows(zeroText);
+        var (linkedBase, linkedLinks) = ParseStreamedRows(linkedText);
+        Assert.AreEqual(zeroBase, linkedBase, $"Zero:\n{zeroText}\nLinked:\n{linkedText}");
+        Assert.AreEqual(0UL, zeroLinks, zeroText);
+        Assert.IsGreaterThan(0UL, linkedLinks, linkedText);
+        Assert.AreEqual(zeroBase + zeroLinks, ParseReturnedRecords(zeroText), zeroText);
+        Assert.AreEqual(linkedBase + linkedLinks, ParseReturnedRecords(linkedText), linkedText);
     }
 
     [TestMethod]
@@ -200,6 +233,15 @@ public sealed class BenchmarkRunnerLinkTests
 
     static ulong ParseReturnedRecords(string text) =>
         ParseFieldUInt64(text, @"Records: [0-9]+ examined, ([0-9]+) returned");
+
+    static (ulong BaseEntries, ulong LinkEntries) ParseStreamedRows(string text)
+    {
+        var match = Regex.Match(text, @"Streamed rows: ([0-9]+) base, ([0-9]+) links");
+        Assert.IsTrue(match.Success, $"Expected Streamed rows in:\n{text}");
+        return (
+            ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
+            ulong.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
+    }
 
     static ulong ParseFieldUInt64(string text, string pattern)
     {

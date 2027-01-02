@@ -1905,7 +1905,8 @@ dump-file twin of `MftVolume.ReadRecordBatches`.
 
 **Reason:** it is the one-call way to get parse results, a useful gut check on the parser. Without it, a caller or a
 test that wants the records of a small dump would have to assemble them from the streaming slices. The parser tests and
-two Benchmark callers (`native-timings` and its memory measurement, `MeasureNativeMemoryAsync`) use it.
+two Benchmark callers (`native-timings` and its memory measurement, `MeasureNativeMemoryAsync`, which later moved to the
+streaming parse `OpenSliceStream` while these whole-result entry points remain for tests and `NativeParseDemo`) used it.
 `NativeParseDemo` (a C++ program in the repository, not shipped) is the reasoned native caller of `ParseMftDumpInput`: it
 exercises the one-call parse from outside .NET, and `NativeParseDemoTests` compares its output with the managed whole-result
 parse (owner consent 2026-12-05, issue 1130).

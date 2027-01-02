@@ -115,6 +115,8 @@ public partial class BenchmarkRunnerTests
         var output = _output.ToString();
         Assert.Contains("Commit:", output);
         Assert.Contains("--- native-parse-timings ---", output);
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", output);
+        Assert.MatchesRegex(@"(?m)^  Streamed rows: [1-9][0-9]* base, 0 links\r?$", output);
         Assert.MatchesRegex(@"(?m)^  Median: [0-9.]+ ms\r?$", output);
         Assert.MatchesRegex(@"(?m)^  Peak private bytes: [1-9][0-9]*\r?$", output);
         Assert.MatchesRegex(@"(?m)^  Peak working set: [1-9][0-9]*\r?$", output);
@@ -155,6 +157,8 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual(0, await runner.RunAsync(["native-timings", "--synthetic", "4096", "--iterations", "2"]));
 
         var output = _output.ToString();
+        Assert.Contains("  Parse path: streaming (OpenSliceStream)", output);
+        Assert.MatchesRegex(@"(?m)^  Streamed rows: [1-9][0-9]* base, 0 links\r?$", output);
         Assert.Contains("Records: 4096 examined", output);
         Assert.Contains("(median of 2 runs)", output);
         foreach (var label in new[] { "Native I/O", "Native fixup", "Native parse", "Native total" })

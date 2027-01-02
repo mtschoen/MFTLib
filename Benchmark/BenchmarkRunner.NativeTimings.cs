@@ -91,23 +91,36 @@ public partial class BenchmarkRunner
         using var input = MftDumpInput.Open(dumpPath);
         var samples = new List<MftParseTimings>(iterations);
         ulong totalRecords = 0;
-        ulong usedRecords = 0;
+        ulong baseEntries = 0;
+        ulong linkEntries = 0;
         for (var iteration = 0; iteration < iterations; iteration++)
         {
-            using var result = input.Parse();
-            samples.Add(result.Timings);
-            totalRecords = result.TotalRecords;
-            usedRecords = result.UsedRecords;
+            baseEntries = 0;
+            linkEntries = 0;
+            using var stream = input.OpenSliceStream(progress: null, parseThreads: null, CancellationToken.None);
+            foreach (var slice in stream.Slices())
+            {
+                baseEntries += (ulong)slice.EntryCount;
+                linkEntries += (ulong)slice.LinkCount;
+                slice.Return();
+            }
+
+            stream.Finish();
+            samples.Add(stream.Timings);
+            totalRecords = stream.TotalRecords;
         }
 
+        var returnedRows = baseEntries + linkEntries;
         var io = Median(samples.Select(timings => timings.NativeIo));
         var fixup = Median(samples.Select(timings => timings.NativeFixup));
         var parse = Median(samples.Select(timings => timings.NativeParse));
         var total = Median(samples.Select(timings => timings.NativeTotal));
         log("--- native-parse-timings ---");
+        log("  Parse path: streaming (OpenSliceStream)");
         log(string.Create(CultureInfo.InvariantCulture, $"  Median: {total.TotalMilliseconds:F3} ms"));
-        log($"  Records: {totalRecords} examined, {usedRecords} returned (median of {iterations} runs)");
-        log(SyntheticLinkOptions.FormatTimePerRow(total.TotalMilliseconds, usedRecords));
+        log($"  Records: {totalRecords} examined, {returnedRows} returned (median of {iterations} runs)");
+        log($"  Streamed rows: {baseEntries} base, {linkEntries} links");
+        log(SyntheticLinkOptions.FormatTimePerRow(total.TotalMilliseconds, returnedRows));
         log(Phase("Native I/O", io, total));
         log(Phase("Native fixup", fixup, total));
         log(Phase("Native parse", parse, total));

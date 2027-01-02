@@ -31,9 +31,9 @@ internal static class MftEnumerationScenario
     /// <summary>
     ///     Record counts of the small-index dumps: well below, just below and at the 32,768-slot threshold where
     ///     substring <c>Search</c> switches from inline to partitioned scanning, plus sizes at, just above and well
-    ///     above the proposed 65,536-row D4 chunk boundary (unfiltered <c>EnumerateRows</c> is currently serial). The
-    ///     generator leaves record 65,536 unused, so 65,538 is the first count with more slots than 65,536. The report
-    ///     states the slots each dump really has.
+    ///     above the proposed 65,536-row D4 chunk boundary (unfiltered <c>EnumerateRows</c> is currently serial). Record
+    ///     65,536 produces no row in the generated tree, so 65,538 is the first count with more slots than 65,536. The
+    ///     report states the slots each dump really has.
     /// </summary>
     internal static readonly uint[] MftEnumerationSmallIndexRecords = [1_000, 30_000, 32_768, 65_536, 65_538, 70_000];
 

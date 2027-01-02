@@ -31,6 +31,7 @@ sealed unsafe class MftSliceStream : IVolumeScan
     GCHandle _self;
     Thread? _parseThread;
     MftResult? _result;
+    MftResult? _completedResult;
     Exception? _failure;
     volatile bool _stopRequested;
     bool _joined;
@@ -54,6 +55,10 @@ sealed unsafe class MftSliceStream : IVolumeScan
     }
 
     public MftRowValidation Validation { get; }
+
+    internal MftParseTimings Timings => RequireCompletedResult().Timings;
+
+    internal ulong TotalRecords => RequireCompletedResult().TotalRecords;
 
     public FileLayoutResult QueryLinks(ulong fileReference, CancellationToken cancellationToken) =>
         (_owned ?? throw new NotSupportedException("A dump has no live file layout."))
@@ -91,8 +96,12 @@ sealed unsafe class MftSliceStream : IVolumeScan
         }
 
         var result = _result ?? throw new InvalidOperationException("The parse stream was never started.");
+        _completedResult = result;
         return new MftSliceCompletion(checked((long)result.OmittedRecordCount), []);
     }
+
+    MftResult RequireCompletedResult() =>
+        _completedResult ?? throw new InvalidOperationException("The parse stream has not finished.");
 
     /// <summary>Stops a parse the consumer abandoned, waits for it, then releases the result and what it owns.</summary>
     public void Dispose()

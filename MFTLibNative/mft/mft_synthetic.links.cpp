@@ -6,6 +6,17 @@
 
 constexpr uint64_t kSyntheticWindowRecords = 4096ULL;
 constexpr uint32_t kMaximumLinkFileNameAttributeBytes = 136U;
+constexpr std::array<const wchar_t*, 16> fileNames = {
+    L"README.md",    L"index.html", L"main.cpp",   L"package.json", L"Makefile",  L"config.yaml",
+    L"data.bin",     L"icon.png",   L"setup.py",   L"app.js",       L"style.css", L"test.go",
+    L"build.gradle", L"Cargo.toml", L"Program.cs", L"pom.xml",
+};
+constexpr std::array<const wchar_t*, 16> directoryNames = {
+    L"src", L"bin",     L"obj",    L"node_modules", L".git",   L"build", L"docs", L"tests",
+    L"lib", L"include", L"assets", L"scripts",      L"config", L"data",  L"temp", L"cache",
+};
+constexpr int fileNameCount = 16;
+constexpr int directoryNameCount = 16;
 
 uint32_t StepRandom32(uint64_t* randomState) {
     *randomState ^= *randomState << 13;
@@ -319,41 +330,5 @@ void BuildSeededWindow(const SeededSliceTarget& target, const BatchParameters& p
                                            options.extraNamesPerLinkedFile};
         EmitLinkedFileGroup(target, linkContext, metaState);
         cursor += plan.groupRecordCount;
-    }
-}
-
-void BuildSeededRange(uint8_t* buffer, const BatchParameters& parameters, const SliceRange range) {
-    const SeededSliceTarget target{buffer, parameters.baseIndex, parameters.baseIndex + range.start,
-                                   parameters.baseIndex + range.end};
-    const uint32_t recordSize = parameters.recordSize;
-    const MftSyntheticOptions& options = parameters.options;
-    const LinkPackingPlan plan = ComputeLinkPackingPlan(recordSize, options.extraNamesPerLinkedFile);
-
-    for (uint64_t recordIndex = target.globalStart; recordIndex < target.globalEnd && recordIndex < 6ULL;
-         recordIndex++) {
-        uint64_t state =
-            (12345678901ULL ^ (options.seed * 0xBF58476D1CE4E5B9ULL)) ^ ((recordIndex * 6364136223846793005ULL) + 1ULL);
-        if (state == 0ULL) {
-            state = 12345678901ULL;
-        }
-        (void)StepRandom32(&state);
-        uint8_t* record = target.at(recordIndex, recordSize);
-        if (recordIndex < 5ULL) {
-            BuildSyntheticRecord(record, {recordIndex, 0, kRecordInUse, L"$MFT", 4, 0, recordSize, 1}, &state);
-        } else {
-            BuildSyntheticRecord(record, {recordIndex, 5, kRecordInUse | kRecordDirectory, L".", 1, 0, recordSize, 6},
-                                 &state);
-        }
-    }
-
-    if (target.globalEnd <= 6ULL) {
-        return;
-    }
-
-    const uint64_t rangeStart = target.globalStart > 6ULL ? target.globalStart : 6ULL;
-    const uint64_t firstWindow = (rangeStart - 6ULL) / kSyntheticWindowRecords;
-    const uint64_t lastWindow = (target.globalEnd - 1ULL - 6ULL) / kSyntheticWindowRecords;
-    for (uint64_t windowIndex = firstWindow; windowIndex <= lastWindow; windowIndex++) {
-        BuildSeededWindow(target, parameters, plan, windowIndex);
     }
 }

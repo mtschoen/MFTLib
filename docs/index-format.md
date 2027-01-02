@@ -561,7 +561,9 @@ and glob queries and path lookups; a pass over the row table reads the record ro
 **Validation.** The writer trusts no chain. A head or next that is not a used link row, a row of another bucket, a
 removed row in a bucket, a cycle, a flag with no row, a row with no flag and a free head that names no removed row each
 write a `Diagnostics` line and throw `InvalidDataException` before anything changes. A walk assumes that nothing else
-changes the region, so its caller holds the write gate. Tests run the full pass through `LinkRegionIntegrity` in
+changes the region, so its caller holds the write gate. Adding a file's first link row also walks its bucket for a row
+whose flag was lost, except while a scan adds the names it read: its link region starts empty and every add flags the
+record row. Tests run the full pass through `LinkRegionIntegrity` in
 `MFTLib.Tests/TestSupport`.
 
 ### Crash state

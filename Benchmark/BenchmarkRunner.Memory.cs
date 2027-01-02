@@ -124,9 +124,21 @@ public partial class BenchmarkRunner
         using var input = MftDumpInput.Open(request.InputPath);
         for (var iteration = 0; iteration < request.Iterations; iteration++)
         {
-            using var result = input.Parse();
+            using var stream = input.OpenSliceStream(progress: null, parseThreads: null, CancellationToken.None);
+            var sampled = false;
+            foreach (var slice in stream.Slices())
+            {
+                if (!sampled)
+                {
+                    capture.Sample();
+                    sampled = true;
+                }
+
+                slice.Return();
+            }
+
+            stream.Finish();
             capture.Sample();
-            GC.KeepAlive(result);
         }
 
         return await capture.FinishAsync().ConfigureAwait(false);
