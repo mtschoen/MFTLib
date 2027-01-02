@@ -29,7 +29,7 @@ uint64_t StepRandom64(uint64_t* randomState) {
     *randomState ^= *randomState << 13;
     *randomState ^= *randomState >> 7;
     *randomState ^= *randomState << 17;
-    return *randomState != 0ULL ? *randomState : 12345678901ULL;
+    return *randomState;
 }
 
 uint64_t MixLinkSeed(uint64_t value) {
@@ -55,8 +55,7 @@ LinkPackingPlan ComputeLinkPackingPlan(const uint32_t recordSize, const uint32_t
     const auto usaSize = static_cast<uint16_t>((recordSize / 512U) + 1U);
     plan.firstAttributeOffset = static_cast<uint16_t>((0x30U + (usaSize * sizeof(uint16_t)) + 7U) & ~7U);
     const uint32_t fixedBaseOverhead = static_cast<uint32_t>(plan.firstAttributeOffset) + 96U + 120U + 80U + 56U + 8U;
-    const uint32_t maxBaseFit =
-        recordSize > fixedBaseOverhead ? (recordSize - fixedBaseOverhead) / kMaximumLinkFileNameAttributeBytes : 0U;
+    const uint32_t maxBaseFit = (recordSize - fixedBaseOverhead) / kMaximumLinkFileNameAttributeBytes;
     plan.baseExtraCapacity = maxBaseFit < 2U ? maxBaseFit : 2U;
     plan.extensionNameCapacity =
         (recordSize - static_cast<uint32_t>(plan.firstAttributeOffset) - 8U) / kMaximumLinkFileNameAttributeBytes;
@@ -250,12 +249,11 @@ void EmitLinkedFileGroup(const SeededSliceTarget& target, const ExtraLinkContext
     }
 }
 
-void BuildSeededWindow(const SeededSliceTarget& target, const BatchParameters& parameters, const LinkPackingPlan& plan,
-                       const uint64_t windowIndex) {
-    const uint32_t recordSize = parameters.recordSize;
-    const MftSyntheticOptions& options = parameters.options;
+void BuildSeededWindow(const SeededSliceTarget& target, const MftSyntheticOptions& options, const uint64_t totalRecords,
+                       const LinkPackingPlan& plan, const uint64_t windowIndex) {
+    const uint32_t recordSize = plan.recordSize;
     const uint64_t windowStart = 6ULL + (windowIndex * kSyntheticWindowRecords);
-    const uint64_t windowEnd = (std::min)(parameters.totalRecords, windowStart + kSyntheticWindowRecords);
+    const uint64_t windowEnd = (std::min)(totalRecords, windowStart + kSyntheticWindowRecords);
     uint64_t windowState =
         0x9E3779B97F4A7C15ULL ^ (options.seed * 0xBF58476D1CE4E5B9ULL) ^ ((windowIndex + 1ULL) * 0x94D049BB133111EBULL);
     if (windowState == 0ULL) {

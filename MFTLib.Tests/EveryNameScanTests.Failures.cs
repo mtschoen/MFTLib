@@ -35,6 +35,113 @@ public sealed partial class EveryNameScanTests
             HardLinkVolume.Build(HardLinkVolume.Records()), 4, sink));
     }
 
+    [TestMethod]
+    public void WholeResult_CancelledAfterTheLastChunk_DiscardsAllNames()
+    {
+        using var control = new ParseControlBlock(1);
+
+        var failure = Assert.ThrowsExactly<OperationCanceledException>(() =>
+            ParseWholeResultAtLastChunk(HardLinkVolume.Build(HardLinkVolume.Records()), control,
+                control.RequestCancel).Dispose());
+
+        Assert.AreEqual("Parse cancelled", failure.Message);
+    }
+
+    [TestMethod]
+    public void WholeResult_LinkRowsOutgrowTheEntryArray_AllocationFailureDiscardsAllNames()
+    {
+        const int recordCount = 8192;
+        using var control = new ParseControlBlock(1);
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ParseWholeResultAtLastChunk(HardLinkVolume.Build(ManyExtensionNames(), recordCount), control,
+                () => NativeTestHooks.NativeSetAllocFailCountdown(1)).Dispose());
+
+        Assert.AreEqual("Failed to grow entry array", failure.Message);
+    }
+
+    static MftResult ParseWholeResultAtLastChunk(byte[] records, ParseControlBlock control, Action onLastChunk)
+    {
+        using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(records));
+        var recordCount = records.Length / 1024;
+        using var progress = new NativeProgressRegistration(new SynchronousProgress<MftScanProgress>(sample =>
+        {
+            if (sample.RecordsScanned == recordCount)
+            {
+                onLastChunk();
+            }
+        }));
+
+        var pointer = MFTLibNative.Hooks._parseMftRecordsWithProgress(volume.Handle, false, 1024,
+            control.Pointer, progress.Callback);
+        Assert.AreNotEqual(IntPtr.Zero, pointer);
+        return new MftResult(pointer);
+    }
+
+    [TestMethod]
+    [DataRow(2, 1, 1, 0, DisplayName = "stop after base-record links")]
+    [DataRow(3, 2, 1, 0, DisplayName = "stop after bases named by an extension")]
+    [DataRow(4, 2, 1, 1, DisplayName = "stop after extension sizes, before extension links")]
+    public unsafe void Volume_SinkStopsBeforeExtensionLinks_DoesNotDeliverAnythingElse(int stopOnDelivery,
+        int slices, int links, int sizes)
+    {
+        using var control = new ParseControlBlock(1);
+        using var volume = NativeTestHooks.OpenMemoryVolume(
+            SyntheticNtfsImage.Build(HardLinkVolume.Build(HardLinkVolume.Records())));
+        var deliveries = new SinkDeliveries { _stopOnDelivery = stopOnDelivery };
+        delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &ObserveSlice;
+        delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &ObserveSizes;
+        delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int> link = &ObserveLinks;
+        var sink = new MftParseSink
+        {
+            Slice = (IntPtr)slice,
+            Extensions = (IntPtr)extensions,
+            Links = (IntPtr)link,
+            Context = (IntPtr)(&deliveries)
+        };
+        var sinkAddress = (IntPtr)(&sink);
+
+        Assert.ThrowsExactly<OperationCanceledException>(() => new MftResult(
+            MFTLibNative.Hooks._parseMftRecordsStreaming(volume.Handle, false, HardLinkVolume.RecordCount,
+                control.Pointer, default, sinkAddress), TestContext.CancellationToken));
+
+        Assert.AreEqual((slices, links, sizes), (deliveries._slices, deliveries._links, deliveries._sizes));
+    }
+
+    struct SinkDeliveries
+    {
+        internal int _stopOnDelivery;
+        internal int _slices;
+        internal int _links;
+        internal int _sizes;
+
+        internal readonly int StopIfRequested() => _slices + _links + _sizes >= _stopOnDelivery ? 1 : 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static unsafe int ObserveSlice(IntPtr context, byte* entries, ulong entryCount, ushort* strings, ulong units)
+    {
+        var deliveries = (SinkDeliveries*)context;
+        deliveries->_slices++;
+        return deliveries->StopIfRequested();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static unsafe int ObserveSizes(IntPtr context, MftExtensionDataSize* sizes, ulong count)
+    {
+        var deliveries = (SinkDeliveries*)context;
+        deliveries->_sizes++;
+        return deliveries->StopIfRequested();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static unsafe int ObserveLinks(IntPtr context, byte* links, ulong count, uint stride, ushort* strings, ulong units)
+    {
+        var deliveries = (SinkDeliveries*)context;
+        deliveries->_links++;
+        return deliveries->StopIfRequested();
+    }
+
     // The sink stops the parse at its first batch of extension names, which is not the last.
     [TestMethod]
     [TestCategory("DumpFile")]

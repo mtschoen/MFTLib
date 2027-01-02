@@ -179,7 +179,7 @@ bool ReadChunk(const DumpReadContext& dump, uint8_t* target, const size_t byteCo
 // remembered, so the parse reports it instead of taking it for the end of the file.
 uint64_t ReadDumpChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
     auto* dump = static_cast<DumpReadContext*>(context);
-    if (dump->recordsRemaining == 0 || dump->readFailed) {
+    if (dump->recordsRemaining == 0) {
         return 0;
     }
     const uint64_t recordsToLoad = (std::min)(dump->recordsRemaining, static_cast<uint64_t>(dump->bufferSizeRecords));
@@ -198,7 +198,7 @@ uint64_t ReadDumpChunk(void* context, uint8_t* targetBuffer, double& ioMs) {
 // True when a read failed or came up short, or the file is no longer the length that was inspected.
 bool DumpReadIncomplete(const void* context) {
     const auto* dump = static_cast<const DumpReadContext*>(context);
-    return dump->readFailed || dump->recordsRemaining != 0 ||
+    return dump->readFailed ||
            mftlib::platform::size_of(dump->input->file) != static_cast<int64_t>(dump->input->lengthBytes);
 }
 

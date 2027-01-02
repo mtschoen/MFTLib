@@ -80,10 +80,8 @@ void ApplyUSAProtection(uint8_t* record, const uint16_t usn) {
 // Narrow a wchar_t literal/string to NTFS WCHAR (UTF-16, char16_t units).
 // On Windows wchar_t is 16-bit so this is a direct copy.
 // On Linux wchar_t is 32-bit; we truncate each unit to 16 bits.
-void StoreNtfsName(WCHAR* destination, const uint16_t destinationCapacity, const wchar_t* source,
-                   const uint16_t sourceLength) {
-    const uint16_t copyLength = sourceLength < destinationCapacity ? sourceLength : destinationCapacity;
-    for (uint16_t i = 0; i < copyLength; i++) {
+void StoreNtfsName(WCHAR* destination, const wchar_t* source, const uint16_t length) {
+    for (uint16_t i = 0; i < length; i++) {
         auto unit = static_cast<uint16_t>(static_cast<uint32_t>(source[i]) & 0xFFFFU);
         memcpy(destination + i, &unit, sizeof(uint16_t));
     }
@@ -180,7 +178,7 @@ uint16_t WriteFileNameAttribute(uint8_t* record, const uint16_t offset, const Sy
     nameAttribute->FileAttributes = meta.fileAttributes;
     nameAttribute->FileNameLength = spec.nameLength;
     nameAttribute->Flags = 3;
-    StoreNtfsName(nameAttribute->FileName, spec.nameLength, spec.name, spec.nameLength);
+    StoreNtfsName(nameAttribute->FileName, spec.name, spec.nameLength);
 
     return offset + static_cast<uint16_t>(fileNameAttribute->RecordLength);
 }
@@ -228,7 +226,7 @@ void BuildSyntheticRecord(uint8_t* record, const SyntheticRecordSpec& spec, uint
     recordHeader->BaseFileRecordSegment.SegmentNumberLowPart = static_cast<ULONG>(spec.baseReference & 0xFFFFFFFF);
     recordHeader->BaseFileRecordSegment.SegmentNumberHighPart = static_cast<USHORT>(spec.baseReference >> 32);
 
-    if (spec.baseReference != 0 || (spec.flags & kRecordInUse) == 0) {
+    if (spec.baseReference != 0) {
         auto* endAttribute = reinterpret_cast<PATTRIBUTE_RECORD_HEADER>(record + recordHeader->FirstAttributeOffset);
         endAttribute->TypeCode = EndMarker;
         ApplyUSAProtection(record, static_cast<uint16_t>(spec.recordIndex & 0xFFFF));
@@ -287,14 +285,11 @@ void BuildSeededRange(uint8_t* buffer, const BatchParameters& parameters, const 
     const uint64_t firstWindow = (rangeStart - 6ULL) / kSyntheticWindowRecords;
     const uint64_t lastWindow = (target.globalEnd - 1ULL - 6ULL) / kSyntheticWindowRecords;
     for (uint64_t windowIndex = firstWindow; windowIndex <= lastWindow; windowIndex++) {
-        BuildSeededWindow(target, parameters, plan, windowIndex);
+        BuildSeededWindow(target, options, parameters.totalRecords, plan, windowIndex);
     }
 }
 
 void GenerateBatch(uint8_t* buffer, const BatchParameters& parameters) {
-    if (parameters.batchSize == 0 || parameters.totalRecords == 0) {
-        return;
-    }
     ForEachRange(parameters.batchSize, parameters.threadCount,
                  [&](unsigned, const SliceRange range) { BuildSeededRange(buffer, parameters, range); });
 }

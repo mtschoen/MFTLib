@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using MFTLib.Index;
@@ -72,6 +73,7 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(1024u, 0.25, 1u, false, DisplayName = "one extra name fits below the base capacity")]
     [DataRow(1024u, 0.25, 2u, false, DisplayName = "1024-byte records, base-only extra names")]
     [DataRow(1024u, 0.05, 10u, true, DisplayName = "1024-byte records, extension-spilled extra names (moderate share)")]
     [DataRow(1024u, 0.15, 11u, true, DisplayName = "1024-byte records, extension-spilled extra names (census link count)")]
@@ -206,6 +208,49 @@ public sealed class SyntheticMftGeneratorLinkTests : IDisposable
         Assert.IsFalse(NativeTestHooks.NativeGenerateSyntheticMftBuffer(buffer, 16, 1024, in badShare));
         Assert.IsFalse(NativeTestHooks.NativeGenerateSyntheticMftBuffer(buffer, 16, 1024, in badCount));
         Assert.IsFalse(NativeTestHooks.NativeGenerateSyntheticMftBuffer(null, 16, 1024, in validNative));
+    }
+
+    [TestMethod]
+    [DataRow(1024u, 1u, 0u)]
+    [DataRow(1024u, 0u, 1u)]
+    [DataRow(768u, 1u, 1u)]
+    public void Generate_BufferRejectsInvalidGeometryOrLinkOptionsWithoutWriting(uint recordSize, uint share, uint count)
+    {
+        var options = new MFTLibNative.MftSyntheticNativeOptions(0, share, count);
+        byte[] buffer = [73, .. new byte[1023]];
+
+        Assert.IsFalse(NativeTestHooks.NativeGenerateSyntheticMftBuffer(buffer, 1, recordSize, in options));
+        Assert.AreEqual((byte)73, buffer[0]);
+    }
+
+    [TestMethod]
+    public void Generate_ZeroRecordsWithNullOptions_LeavesTheBufferUntouched()
+    {
+        byte[] buffer = [73];
+
+        Assert.IsTrue(NativeTestHooks.NativeGenerateSyntheticMftBuffer(buffer, 0, 1024,
+            in Unsafe.NullRef<MFTLibNative.MftSyntheticNativeOptions>()));
+        Assert.AreEqual((byte)73, buffer[0]);
+    }
+
+    [TestMethod]
+    public void Generate_ZeroStateAtTheFirstWindow_StillWritesItsSeededDirectory()
+    {
+        // This seed zeros the initial state for the first non-reserved window.
+        var bytes = NativeTestHooks.GenerateSyntheticMftBytes(10, options: new MftSyntheticOptions(Seed: 0xa38a4e674bcabcee));
+
+        Assert.Contains(new ScannedName(7, 8, 5, ".git"), DecodeRawMft(bytes, 1024).ExpectedNames);
+    }
+
+    [TestMethod]
+    public void Generate_ZeroStateForTheFirstReservedRecord_UsesTheFallbackTimestamp()
+    {
+        var bytes = NativeTestHooks.GenerateSyntheticMftBytes(1,
+            options: new MftSyntheticOptions(Seed: 0xf621acb0481c57d4));
+        var firstAttribute = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(0x14));
+
+        Assert.AreEqual(131460928516264426L,
+            BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(firstAttribute + 0x18 + 8)));
     }
 
     BlockFile ScanInMemoryImage(byte[] mftBytes, out BlockWriteResult writeResult)

@@ -8,14 +8,38 @@ namespace MFTLib.Tests;
 public partial class NativeMftProcessingTests
 {
     [TestMethod]
+    public void GenerateBuffer_ThreadStartFailureReturnsFalse()
+    {
+        const int recordCount = 16;
+        var buffer = new byte[recordCount * 1024];
+        MFTLibNative.MftSyntheticNativeOptions options = default;
+        NativeTestHooks.NativeSetMaxThreads(3);
+        NativeTestHooks.NativeSetAllocFailCountdown(-2);
+
+        var success = NativeTestHooks.NativeGenerateSyntheticMftBuffer(buffer, recordCount, 1024, in options);
+
+        // The hook rejects the third thread start; a smaller host can finish without reaching it.
+        Assert.AreEqual(NativeTestHooks.NativeGetNativeHardwareThreadCount() < 3, success);
+    }
+
+    [TestMethod]
     [TestCategory("DumpFile")]
-    public void GenerateDump_ThreadStartExceptionReturnsFalseAndNextGenerationSucceeds()
+    [DataRow(256u, DisplayName = "starting the writer fails")]
+    [DataRow(1u, DisplayName = "starting generation fails while an earlier write is outstanding")]
+    public void GenerateDump_ThreadStartExceptionReturnsFalseAndReleasesTheFile(uint recordsPerBuffer)
     {
         using var temporaryFile = new TempFile();
         var path = temporaryFile.Path;
         NativeTestHooks.NativeSetMaxThreads(2);
         NativeTestHooks.NativeSetAllocFailCountdown(-2);
-        Assert.IsFalse(MFTLibNative.GenerateSyntheticMftSized(path, 1024, 256, 1024));
+        Assert.IsFalse(MFTLibNative.GenerateSyntheticMftSized(path, 1024, recordsPerBuffer, 1024));
+        using (var partial = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var writtenRecords = NativeTestHooks.NativeGetNativeHardwareThreadCount() == 1
+                ? 2 * recordsPerBuffer
+                : recordsPerBuffer == 1 ? 1u : 0u;
+            Assert.AreEqual(writtenRecords * 1024L, partial.Length);
+        }
         NativeTestHooks.NativeResetTestState();
         NativeTestHooks.NativeSetMaxThreads(2);
         Assert.IsTrue(MFTLibNative.GenerateSyntheticMftSized(path, 1024, 256, 1024));

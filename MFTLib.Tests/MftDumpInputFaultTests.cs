@@ -172,6 +172,29 @@ public sealed class MftDumpInputFaultTests : IDisposable
     }
 
     [TestMethod]
+    public void Parse_StartingADumpPartReaderFails_ReportsTheErrorAndReleasesTheFile()
+    {
+        const uint recordsPerChunk = 32 * 1024;
+        using (var file = File.OpenWrite(_path))
+        {
+            file.SetLength(recordsPerChunk * 1024L);
+        }
+
+        using (var input = MftDumpInput.Open(_path))
+        {
+            // A 32 MiB chunk has four parts. The first two background readers start before the third fails.
+            NativeTestHooks.NativeSetAllocFailCountdown(-2);
+
+            var failure = MftDumpInputTests.ParseThrows<InvalidOperationException>(input,
+                new MftFileScanOptions(BufferSizeRecords: recordsPerChunk));
+            Assert.AreEqual("Native exception in operation", failure.Message);
+        }
+
+        using var reopened = File.Open(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.AreEqual(recordsPerChunk * 1024L, reopened.Length);
+    }
+
+    [TestMethod]
     [DataRow(1, "ParseMftDumpInputStreaming returned null", DisplayName = "result allocation fails")]
     [DataRow(-7, "Out of memory in native operation", DisplayName = "dump setup throws")]
     public void OpenSliceStream_AllocationFails_FinishReportsTheNativeFailure(int allocationFault, string message)

@@ -85,6 +85,24 @@ public sealed partial class EveryNameScanTests : IDisposable
         Assert.DoesNotContain(link => link.RecordNumber == 16, sink.Links);
     }
 
+    [TestMethod]
+    public void WholeResult_IncludeFreed_KeepsOnlyTheFreedBaseNameAndTheLiveFilesNames()
+    {
+        var records = HardLinkVolume.Records();
+        records[28] = HardLinkVolume.Extension(16, 1, ("freed-alias", 5));
+        records[29] = HardLinkVolume.Extension(80, 1, ("past-last-base", 5));
+        using var volume = NativeTestHooks.OpenMemoryVolume(SyntheticNtfsImage.Build(HardLinkVolume.Build(records)));
+
+        using var result = new MftResult(MFTLibNative.Hooks._parseMftRecordsWithProgress(
+            volume.Handle, true, 16, IntPtr.Zero, default));
+
+        var entries = result.ReadBatches(16).SelectMany(batch => batch).ToArray();
+        Assert.AreSequenceEqual(["freed.txt"], entries.Where(row => !row.InUse).Select(row => row.FileName).ToArray());
+        Assert.AreSequenceEqual(HardLinkVolume.Names(records),
+            HardLinkVolume.Sorted(entries.Where(row => row.InUse).Select(row =>
+                new FileName(row.RecordNumber, row.SequenceNumber, row.ParentRecordNumber, row.FileName))));
+    }
+
     // 1,024 links, the most NTFS allows: the base holds one and 205 extension records the others.
     [TestMethod]
     public void Volume_EveryName_DeliversAFileWithTheMostLinksNtfsAllows()

@@ -61,10 +61,12 @@ public partial class NativeVolumeParsingTests
     }
 
     [TestMethod]
-    public void ParseMftRecordsWithProgress_SetMaxThreadsStillCaps()
+    [DataRow(4, 1u)]
+    [DataRow(1, 2u)]
+    public void ParseMftRecordsWithProgress_MaximumThreadCapNeverRaisesTheAllowance(int allowance, uint maximum)
     {
-        NativeTestHooks.NativeSetMaxThreads(1);
-        AssertAllowanceGivesEveryChunk(4, 1);
+        NativeTestHooks.NativeSetMaxThreads(maximum);
+        AssertAllowanceGivesEveryChunk(allowance, Math.Min((uint)allowance, maximum));
     }
 
     [TestMethod]

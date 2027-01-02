@@ -72,6 +72,18 @@ public sealed class MftFileLayoutTests
     }
 
     [TestMethod]
+    public void Layout_OrdinaryFileHandle_ReportsTheWindowsControlError()
+    {
+        using var file = new TempFile();
+        using var handle = File.OpenHandle(file.Path);
+
+        var failure = Assert.ThrowsExactly<IOException>(() => new MftFileLayout(handle)
+            .Query(Reference, CancellationToken.None));
+
+        Assert.Contains($"FSCTL_QUERY_FILE_LAYOUT for 0x{Reference:X16}: Windows error", failure.Message);
+    }
+
+    [TestMethod]
     [DataRow("no entries", FileLayoutMiss.NoEntry)]
     [DataRow("reused", FileLayoutMiss.ReusedRecord)]
     [DataRow("no names", FileLayoutMiss.NoNames)]

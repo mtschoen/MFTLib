@@ -66,34 +66,58 @@ public sealed unsafe partial class MftSliceStreamTests : IDisposable
 
     [TestMethod]
     [TestCategory("DumpFile")]
-    public void DumpExport_WithoutACompleteSink_FailsWithoutParsing()
+    [DataRow(0, DisplayName = "no sink")]
+    [DataRow(1, DisplayName = "missing slice callback")]
+    [DataRow(2, DisplayName = "missing extension callback")]
+    [DataRow(3, DisplayName = "missing links callback")]
+    public void DumpExport_WithoutACompleteSink_FailsWithoutParsing(int missing)
     {
         var path = WriteSynthetic(20);
         using var input = MFTLibNative.OpenMftDumpInput(MFTLibNative.NullTerminatedUtf8(path), out _);
-        var incomplete = new MftParseSink { Slice = IntPtr.Zero, Extensions = new IntPtr(1), Context = IntPtr.Zero };
+        var incomplete = IncompleteSink(missing);
+        var sink = missing == 0 ? IntPtr.Zero : (IntPtr)(&incomplete);
 
-        foreach (var sink in new[] { IntPtr.Zero, (IntPtr)(&incomplete) })
-        {
-            var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
-                new MftResult(MFTLibNative.ParseMftDumpInputStreaming(input, 64, IntPtr.Zero, default, sink)));
-            Assert.AreEqual("Dump input or sink is invalid", failure.Message);
-        }
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            new MftResult(MFTLibNative.ParseMftDumpInputStreaming(input, 64, IntPtr.Zero, default, sink)));
+        Assert.AreEqual("Dump input or sink is invalid", failure.Message);
     }
 
     [TestMethod]
     [TestCategory("DumpFile")]
-    public void VolumeExport_WithoutACompleteSink_FailsBeforeReadingTheHandle()
+    [DataRow(0, DisplayName = "no sink")]
+    [DataRow(1, DisplayName = "missing slice callback")]
+    [DataRow(2, DisplayName = "missing extension callback")]
+    [DataRow(3, DisplayName = "missing links callback")]
+    public void VolumeExport_WithoutACompleteSink_FailsBeforeReadingTheHandle(int missing)
     {
         using var handle = File.OpenHandle(WriteSynthetic(20));
-        var incomplete = new MftParseSink { Slice = new IntPtr(1), Extensions = IntPtr.Zero, Context = IntPtr.Zero };
+        var incomplete = IncompleteSink(missing);
+        var sink = missing == 0 ? IntPtr.Zero : (IntPtr)(&incomplete);
 
-        foreach (var sink in new[] { IntPtr.Zero, (IntPtr)(&incomplete) })
-        {
-            var failure = Assert.ThrowsExactly<InvalidOperationException>(() => new MftResult(
-                MFTLibNative.Hooks._parseMftRecordsStreaming(handle, false, 64, IntPtr.Zero, default, sink)));
-            Assert.AreEqual("Parse sink is invalid", failure.Message);
-        }
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => new MftResult(
+            MFTLibNative.Hooks._parseMftRecordsStreaming(handle, false, 64, IntPtr.Zero, default, sink)));
+        Assert.AreEqual("Parse sink is invalid", failure.Message);
     }
+
+    // The valid callbacks stop the parse if a missing later callback is not caught at the entry point.
+    static MftParseSink IncompleteSink(int missing)
+    {
+        delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, ushort*, ulong, int> slice = &RejectUnexpectedSlice;
+        delegate* unmanaged[Cdecl]<IntPtr, MftExtensionDataSize*, ulong, int> extensions = &RejectUnexpectedSizes;
+        delegate* unmanaged[Cdecl]<IntPtr, byte*, ulong, uint, ushort*, ulong, int> links = &RejectUnexpectedLinks;
+        return new MftParseSink
+        {
+            Slice = missing == 1 ? IntPtr.Zero : (IntPtr)slice,
+            Extensions = missing == 2 ? IntPtr.Zero : (IntPtr)extensions,
+            Links = missing == 3 ? IntPtr.Zero : (IntPtr)links
+        };
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    static int RejectUnexpectedSlice(IntPtr context, byte* entries, ulong count, ushort* strings, ulong units) => 1;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    static int RejectUnexpectedSizes(IntPtr context, MftExtensionDataSize* sizes, ulong count) => 1;
 
     [TestMethod]
     public void VolumeStream_ResultAllocationFails_FinishReportsTheNativeFailure()

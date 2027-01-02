@@ -85,7 +85,7 @@ struct ChunkReader {
         return source->readChunk(source->context, (*chunkBuffers)[bufferIndex], ioMs);
     }
 
-    bool incomplete() const { return source->incomplete != nullptr && source->incomplete(source->context); }
+    bool incomplete() const { return source->incomplete(source->context); }
 };
 
 // Allocate the two double-buffer I/O buffers and the initial compact entry/string arrays.
@@ -224,8 +224,7 @@ bool ParseChunkParallel(uint8_t* buffer, ChunkSpan chunk, unsigned threadCount, 
     });
 
     double totalElapsed = ElapsedMs(fixupStart, SteadyClock::now());
-    double maximumFixup =
-        (actualThreads > 0) ? *std::max_element(threadFixupMs.begin(), threadFixupMs.begin() + actualThreads) : 0.0;
+    double maximumFixup = *std::max_element(threadFixupMs.begin(), threadFixupMs.begin() + actualThreads);
     state.fixupMs += maximumFixup;
     state.parseMs += totalElapsed - maximumFixup;
 
