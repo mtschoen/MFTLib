@@ -59,11 +59,59 @@ public partial class BenchmarkRunner
                 LogBurst("growth-links-burst", "Link adds", linkBursts);
             }
 
+            var zeroVolume = new GrowthSyntheticVolume(rows);
+            var zeroPath = Path.Combine(WorkDirectory(directory, "zero-link"),
+                BlockFile.BlockFileName(GrowthSyntheticVolume.Volume, 0));
+            zeroVolume.Write(zeroPath);
+            await MeasureLinkLifecycleAsync(zeroPath, directory, iterations).ConfigureAwait(false);
             return 0;
         }
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    async Task MeasureLinkLifecycleAsync(string basePath, DirectoryInfo directory,
+        int iterations)
+    {
+        var firstLink = new List<BurstResult>();
+        var churn = new List<BurstResult>();
+        for (var iteration = 0; iteration < iterations; iteration++)
+        {
+            await using (var session = await GrowthSession.OpenAsync(basePath,
+                WorkDirectory(directory, $"first-link-{iteration}"), _timeProvider).ConfigureAwait(false))
+            {
+                firstLink.Add(await session.ApplyAsync(GrowthSyntheticVolume.FirstLinkBatches()).ConfigureAwait(false));
+            }
+            await using (var session = await GrowthSession.OpenAsync(basePath,
+                WorkDirectory(directory, $"link-churn-{iteration}"), _timeProvider).ConfigureAwait(false))
+            {
+                churn.Add(await session.ApplyAsync(GrowthSyntheticVolume.LinkChurnBatches()).ConfigureAwait(false));
+            }
+        }
+
+        await _output.WriteLineAsync("--- growth-first-link ---");
+        await _output.WriteLineAsync("  Initial link capacity: 0");
+        LogLinkGrowths(firstLink, firstLinkOnly: true);
+        await _output.WriteLineAsync($"  Link rows: {firstLink[0].FinalLiveLinkRows}; reused link slots: {firstLink[0].LinkSlotReuses}");
+        await _output.WriteLineAsync("--- growth-link-churn ---");
+        await _output.WriteLineAsync("  Changes: 205000 link adds and removes");
+        LogLinkGrowths(churn, firstLinkOnly: false);
+    }
+
+    void LogLinkGrowths(List<BurstResult> runs, bool firstLinkOnly)
+    {
+        var first = runs[0];
+        _output.WriteLine($"  Growths: {first.Growths.Length}");
+        _output.WriteLine($"  Bytes copied: {first.BytesCopied}");
+        LogMedian(firstLinkOnly ? "Copy pause" : "Total copy pause",
+            runs.Select(run => run.Growths.Sum(growth => growth.CopyMilliseconds)));
+        if (!firstLinkOnly)
+        {
+            _output.WriteLine($"  Capacity exhausted: {(first.CapacityExhausted ? "yes" : "no")}");
+            _output.WriteLine($"  Reused link slots: {first.LinkSlotReuses}");
+            _output.WriteLine($"  Final link capacity: {first.Final.LinkCapacity}; live link rows: {first.FinalLiveLinkRows}");
         }
     }
 

@@ -171,6 +171,13 @@ sealed class GrowthSyntheticVolume
             NewName("burst-link", index), UsnReason.HardLinkChange | UsnReason.Close, usn));
     }
 
+    internal static IEnumerable<UsnJournalEntry[]> FirstLinkBatches() =>
+        [[Entry(FirstFileRow, 1, "churn-link", UsnReason.HardLinkChange | UsnReason.Close, StartUsn + 1)]];
+
+    internal static IEnumerable<UsnJournalEntry[]> LinkChurnBatches() =>
+        Batch(205_000, (_, usn) => Entry(FirstFileRow, 1, "churn-link",
+            UsnReason.HardLinkChange | UsnReason.Close, usn));
+
     static string BaseName(uint index) => string.Create(CultureInfo.InvariantCulture, $"file-{index:D10}");
 
     static string NewName(string prefix, uint index) => string.Create(CultureInfo.InvariantCulture, $"{prefix}-{index:D10}");

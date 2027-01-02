@@ -897,15 +897,14 @@ buffers are returned on completion, disposal and failed setup. See
 
 ## Measuring name storage
 
-`Benchmark.exe index-storage --synthetic 3000000 [--linked-file-share S --extra-names M]` measures managed synthetic input generation and the production MFT
+`Benchmark.exe index-storage --synthetic 3000000 [--linked-file-share S --extra-names M] [--delivery direct|dump|broker]` measures managed synthetic input generation and the production MFT
 row and link writers. The run uses seed 42: random 20-character ASCII names, every tenth record a directory, `.git` and `HEAD`
 once per hundred records, root record 5, and optional hard-link slices across base and extension deliveries. These mostly distinct random names give little deduplication benefit;
 real-drive name repetition is a different workload.
 
-The reported scan write time (total and per row) excludes block allocation, completion flush and cleanup. Storage output separates live rows, live files, link rows and link-region bytes, pool
-usage, occupied name entries (12 bytes per entry, excluding reserved entry zero), page-rounded reserved entry storage
-and the whole bucket directory. A single run is a throughput observation, not a statistical performance comparison.
-The temporary block is deleted after measurement.
+The reported scan write time separates base slices, accepted-link counting, the single link-region extension, link writes and total managed-writer time; completion and resident posting rebuild remain separate. It excludes block allocation and cleanup. Storage output separates live rows, live files, link rows and link-region bytes, pool usage, occupied name entries (12 bytes per entry, excluding reserved entry zero), page-rounded reserved entry storage, link buckets and posting words. Final and peak file bytes are separate. Peak memory covers a fresh process including input generation and block production, on Windows and Linux only. A single run is a throughput observation, not a statistical performance comparison. The temporary block is deleted after measurement.
+
+The `direct` delivery finalizes links locally. `dump` uses dump validation over the same managed slices. `broker` encodes the production capacity and bounded link-batch frames, decodes them in memory, extends the client block and writes the links through the client sink; it reports frame bytes and throughput. All three are managed-writer measurements, never native volume-parse numbers. Broker delivery uses no named pipe, elevation or live volume. The report derives the deleted one-row-per-five-slots reserve as `ceil(S / 5)`, computes its file length with the current layout formulas, and labels both values derived. With zero links, two independently produced completed blocks are compared byte for byte.
 
 ### Separating completion from row consumption
 
@@ -917,8 +916,8 @@ The first vocabulary-sized prefix interns every name, and subsequent rows select
 `row * 2654435761 % distinctNames`, computed with 64-bit arithmetic; optional link flags add `M` extra names on share `S` of files. This is synthetic input,
 not a model of NTFS record gaps, watch churn, name lengths or directory structure.
 
-The runner warms up one fresh block, then measures each iteration in another fresh,
-exactly sized block. `block-completion` times `BlockWriter.Complete`, including posting construction,
+The runner also produces one exact-sizing storage block and prints the phase, geometry, final/peak byte and derived-reserve report described above. It then warms up one fresh pipeline block and measures each iteration in another fresh, exactly sized block.
+`block-completion` times `BlockWriter.Complete`, including posting construction,
 the flush and the complete flag. `posting-rebuild` separately times the posting builder over the resident,
 completed block. These observations do not isolate flush by subtraction: their page conditions differ.
 Input generation, row writing, allocation and disposal are outside both timed intervals.
@@ -979,6 +978,9 @@ there are half as many distinct names as file rows, capped at half of `E`. Each 
   renames and publication. The report lists each growth's diagnostics line, the bytes copied (the used bytes written
   into each replacement: rows, sequence numbers, link rows, link entries, link buckets, entries, pool, buckets and posting base) and the bytes per
   change.
+
+- `growth-first-link`: one hard-link add to a separate zero-link block, forcing capacity from zero to 4,096. It reports copy pause, bytes copied, growth count and the absence of reused slots.
+- `growth-link-churn`: 205,000 alternating hard-link adds and removes through the journal apply path on the same zero-link source. It reports total copy pause, bytes copied, growth count and slot reuse. Both phases run even when the main block has initial links, preserving the zero-capacity precondition.
 
 The pause is every phase except the flush, which a watch growth runs on a background task. The flush phase includes the
 file commit and the header page; the figures below were measured before the commit was added. Each copy run warms up

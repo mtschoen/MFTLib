@@ -54,6 +54,7 @@ public partial class BenchmarkRunner
             "native-parse-timings" => await MeasureNativeMemoryAsync(request, capture).ConfigureAwait(false),
             "directory-walk-sequential" or "directory-walk-parallel" =>
                 await MeasureWalkMemoryAsync(request, capture).ConfigureAwait(false),
+            "index-storage" => await MeasureStorageMemoryAsync(request, capture).ConfigureAwait(false),
             var scenario when IsMftEnumerationScenario(scenario) =>
                 await MeasureMftEnumerationMemoryAsync(request, capture).ConfigureAwait(false),
             _ => throw new ArgumentException($"Unknown benchmark memory scenario '{request.Scenario}'.")
@@ -153,6 +154,32 @@ public partial class BenchmarkRunner
                     sequential, capture.Sample).ConfigureAwait(false);
             }
 
+            return await capture.FinishAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
+    private static async Task<ScenarioMemoryResult> MeasureStorageMemoryAsync(
+        ScenarioMemoryRequest request, ScenarioMemoryCapture capture)
+    {
+        if (request.Scenario != "index-storage" || request.Index is not null || request.Rows is < 6 or > 100_000_000 ||
+            request.Delivery is not ("direct" or "dump" or "broker"))
+        {
+            throw new ArgumentException($"Invalid storage memory scenario '{request.Scenario}'.");
+        }
+
+        var temporary = Directory.CreateTempSubdirectory("mftlib-storage-memory-");
+        try
+        {
+            var runner = new BenchmarkRunner(TextWriter.Null, TimeProvider.System);
+            var (block, _) = runner.ProduceStorageBlock(request.Rows, request.Links, temporary.FullName, request.Delivery);
+            using (block)
+            {
+                capture.Sample();
+            }
             return await capture.FinishAsync().ConfigureAwait(false);
         }
         finally

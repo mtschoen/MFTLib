@@ -11,7 +11,9 @@ internal sealed record ScenarioMemoryResult(
     long PeakPrivateBytes, long PeakWorkingSetBytes, string Method, int ProcessId);
 
 internal sealed record ScenarioMemoryRequest(
-    string Scenario, string InputPath, int Iterations, IndexMemoryInput? Index = null, uint Rows = 0);
+    string Scenario, string InputPath, int Iterations, IndexMemoryInput? Index = null, uint Rows = 0,
+    SyntheticLinkOptions Links = default, string Delivery = "direct");
+
 
 internal sealed record IndexMemoryInput(
     string Drive, string RootDirectory, ulong VolumeSerial, ProducerKind Producer,

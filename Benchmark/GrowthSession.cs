@@ -77,7 +77,22 @@ sealed class GrowthSession : IAsyncDisposable
         var block = Block;
         return new BurstResult(changes, _published.Skip(growthsBefore).ToArray(), GrowthLines()[linesBefore..],
             GrowthPauses(batchTimes), WatchGrowthPlan.CapacitiesOf(block), block.DeltaEntryCount,
-            block.Header.IsCapacityExhausted);
+            block.Header.IsCapacityExhausted,
+            CountLiveLinks(block),
+            block.LinkRowCount == 0 ? 0 : block.LinkEntries[0].ReuseCounter);
+    }
+
+    static int CountLiveLinks(BlockFile block)
+    {
+        var count = 0;
+        foreach (var row in block.LinkRows[..(int)block.LinkRowCount])
+        {
+            if (row.IsLive)
+            {
+                count++;
+            }
+        }
+        return count;
     }
 
     public ValueTask DisposeAsync() => _index.DisposeAsync();
@@ -128,7 +143,8 @@ sealed class GrowthSession : IAsyncDisposable
 /// <param name="FinalDeltaEntries">The delta entries the final block holds.</param>
 /// <param name="CapacityExhausted">Whether any record was skipped because no growth could store it.</param>
 sealed record BurstResult(long Changes, GrowthObservation[] Growths, string[] GrowthLines, double[] BatchPauses,
-    BlockCapacities Final, uint FinalDeltaEntries, bool CapacityExhausted)
+    BlockCapacities Final, uint FinalDeltaEntries, bool CapacityExhausted,
+    int FinalLiveLinkRows, uint LinkSlotReuses)
 {
     /// <summary>Every growth's used bytes, summed.</summary>
     internal long BytesCopied => Growths.Sum(growth => growth.BytesWritten);

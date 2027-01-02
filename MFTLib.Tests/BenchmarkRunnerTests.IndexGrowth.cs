@@ -96,6 +96,31 @@ public partial class BenchmarkRunnerTests
         Assert.AreEqual("Grew without a path", BenchmarkRunner.DescribeGrowth("Grew without a path"));
     }
 
+    [TestMethod]
+    public async Task Run_IndexGrowth_ReportsFirstLinkAndFixedChurn()
+    {
+        await using var output = new StringWriter();
+        var runner = new BenchmarkRunner(output, new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(2) });
+
+        Assert.AreEqual(0, await runner.RunAsync(["index-growth", "--synthetic", "10", "--iterations", "1"]), output.ToString());
+        var report = output.ToString();
+        var firstLink = ScenarioBlock(report, "growth-first-link");
+        Assert.Contains("  Initial link capacity: 0", firstLink);
+        Assert.Contains("  Growths: 1", firstLink);
+        Assert.Contains("  Bytes copied: ", firstLink);
+        Assert.Contains("  Copy pause median: ", firstLink);
+        Assert.Contains("  Link rows: 1; reused link slots: 0", firstLink);
+        var churn = ScenarioBlock(report, "growth-link-churn");
+        Assert.Contains("  Changes: 205000 link adds and removes", churn);
+        Assert.Contains("  Growths: ", churn);
+        Assert.Contains("  Bytes copied: ", churn);
+        Assert.Contains("  Reused link slots: ", churn);
+        Assert.Contains("  Reused link slots: 102499", churn);
+        Assert.Contains("  Final link capacity: 4096; live link rows: 0", churn);
+        Assert.Contains("  Capacity exhausted: no", churn);
+        Assert.Contains("  Total copy pause median: ", churn);
+    }
+
     static string ScenarioBlock(string report, string label)
     {
         var start = report.IndexOf($"--- {label} ---", StringComparison.Ordinal);

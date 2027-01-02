@@ -23,6 +23,11 @@ public partial class BenchmarkRunner
             await _output.WriteLineAsync("ASCII names, sequential slots; after the vocabulary is written, names use a multiplicative permutation.");
             await _output.WriteLineAsync("One fresh-block warmup, then fresh blocks; completion includes posting construction and flush.");
             await _output.WriteLineAsync("Row passes warm their pages once; name pass consumes every character. Allocation and disposal are not timed.");
+            var sizing = ProduceStorageBlock(rows, linkOptions, directory.FullName);
+            {
+                WriteStorageReport(sizing.Block, sizing.Timings);
+                sizing.Block.Dispose();
+            }
             double[][] samples =
             [
                 new double[iterations], new double[iterations], new double[iterations],
