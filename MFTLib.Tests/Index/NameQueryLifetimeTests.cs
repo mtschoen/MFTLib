@@ -1,6 +1,5 @@
 using MFTLib.Index;
 #if QUERY_TEST_INSTRUMENTATION
-using System.Collections.Concurrent;
 using MFTLib.Tests.TestSupport;
 #endif
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -68,16 +67,21 @@ public sealed class NameQueryLifetimeTests
 
     [TestMethod]
     [TestCategory("QueryInstrumentation")]
-    public void EntryPass_AboveTheParallelThreshold_UsesMultipleWorkers()
+    public void EntryPass_AboveTheParallelThreshold_ChecksCancellationInEveryPartition()
     {
-        using var builder = BuildBlock(1_000_000);
+        const int nameCount = 300_000;
+        using var builder = BuildBlock(nameCount);
         var block = builder.OpenForWriting();
-        var workerThreads = new ConcurrentDictionary<int, byte>();
+        var checks = 0;
 
         using var names = new NameQueryMatches(block, new SearchQuery("dat"), TestContext.CancellationToken,
-            checkpointObserver: () => workerThreads.TryAdd(Environment.CurrentManagedThreadId, 0));
+            checkpointObserver: () => Interlocked.Increment(ref checks));
 
-        Assert.IsGreaterThan(1, workerThreads.Count);
+        // Identifier 0 stands for an unnamed row. Two checks come before the pass and one after it.
+        const int identifierCount = nameCount + 1;
+        var expected = ScanPartitioning.Partition((identifierCount + 63) / 64, Environment.ProcessorCount)
+            .Sum(words => (int)((Math.Min(identifierCount, words.EndRowExclusive * 64) - (words.StartRow * 64) - 1) / QueryCancellation.Interval)) + 3;
+        Assert.AreEqual(expected, checks);
     }
 
     [TestMethod]
@@ -133,7 +137,7 @@ public sealed class NameQueryLifetimeTests
     [TestCategory("QueryInstrumentation")]
     public void EntryPass_CancelledMidParallelPass_Throws()
     {
-        using var builder = BuildBlock(100_000);
+        using var builder = BuildBlock(300_000);
         var block = builder.OpenForWriting();
         using var source = new CancellationTokenSource();
         var checks = 0;
