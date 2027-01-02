@@ -33,7 +33,7 @@ struct FileRow
     /// <summary>Per-row state flags.</summary>
     [FieldOffset(14)] public RowFlags Flags;
 
-    /// <summary>Size in bytes. Directories carry zero, as do rows with the size-unknown flag.</summary>
+    /// <summary>Last observed bytes, or zero for directories and rows without an observation.</summary>
     [FieldOffset(16)] public long Size;
 
     /// <summary>Last-write time as UTC <see cref="DateTime.Ticks" />. Zero when the last-write time is unknown.</summary>
@@ -61,6 +61,12 @@ struct FileRow
 
     /// <summary>Determines whether <see cref="Size" /> is known.</summary>
     public readonly bool SizeKnown => (Flags & RowFlags.SizeUnknown) == 0;
+
+    public readonly long KnownSizeOrZero => SizeKnown ? Size : 0;
+
+    /// <summary>Read both size flags together to distinguish an invalidated zero from no observation.</summary>
+    public readonly long? LastObservedSize =>
+        (Flags & (RowFlags.SizeUnknown | RowFlags.SizeEstimate)) == RowFlags.SizeUnknown ? null : Size;
 
     /// <summary>Determines whether <see cref="ModifiedTicks" /> is a file system observation.</summary>
     public readonly bool LastWriteTimeKnown => (Flags & RowFlags.LastWriteTimeUnknown) == 0;

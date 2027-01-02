@@ -260,7 +260,7 @@
       re-checks `IsDeleted` after reading, or reads the `FileChange` event fields. When a journal create reuses a deleted record's slot, every handle minted for the earlier file is
       superseded: `IsDeleted` is true, `Open` and `OpenStream` throw `FileNotFoundException` before any open-by-id call, `Children`
       returns an empty list, `Subtree` rejects it with `ArgumentException`, and every row column (`Name`, `Path`,
-      `Parent`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`, `IsDirectory`) throws
+      `Parent`, `Size`, `IsSizeKnown`, `LastObservedSize`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`, `IsDirectory`) throws
       `InvalidOperationException`, all through one shared check. `Root` and `RecordKey` stay readable for a superseded handle while its block remains unreleased, except `RecordKey` of a query handle on a reused link slot. `RecordKey.SequenceNumber` is the handle's captured sequence, not the row's current value, so the retained and replacement handles have different keys. Walk keys carry sequence zero and hold only within one scan. Equality
       compares the view's root block, row index and sequence number. A rename or move of the
       same file keeps its sequence number, so its handles keep tracking it. A `Deleted` `FileChange` whose slot was

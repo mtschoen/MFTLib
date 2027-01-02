@@ -541,6 +541,7 @@ public sealed class LinkChangeIdentityTests
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.Parent);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.Size);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.IsSizeKnown);
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.LastObservedSize);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.LastWriteTime);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.IsLastWriteTimeKnown);
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = entry.Attributes);

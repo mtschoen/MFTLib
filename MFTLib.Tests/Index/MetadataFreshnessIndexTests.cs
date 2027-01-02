@@ -31,13 +31,13 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
 
     protected override bool SeedDocuments => false;
 
-    static SyntheticRow[] Rows() =>
+    static SyntheticRow[] Rows(long reportSize = 1234) =>
     [
         new SyntheticRow(5, ".", 5) { IsDirectory = true, Attributes = FileAttributes.Directory, LastWriteTime = ScannedMoment },
         new SyntheticRow(6, "documents", 5) { IsDirectory = true, Attributes = FileAttributes.Directory, LastWriteTime = ScannedMoment },
         new SyntheticRow(7, "report.txt", 6)
         {
-            Size = 1234,
+            Size = reportSize,
             Attributes = FileAttributes.Archive,
             LastWriteTime = ScannedMoment
         },
@@ -113,16 +113,39 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
     }
 
     [TestMethod]
-    public async Task ContentChange_MarksTheEntryUnknownAndTheRangeQueryExcludesIt()
+    [DataRow(SyntheticJournalReason.DataExtend, 1234L)]
+    [DataRow(SyntheticJournalReason.DataExtend, 0L)]
+    [DataRow(SyntheticJournalReason.DataTruncation, 1234L)]
+    public async Task ContentChange_MarksTheEntryUnknownAndTheRangeQueryExcludesIt(
+        SyntheticJournalReason reason, long scannedSize)
     {
-        Seed();
-        await using var index = await FileIndex.OpenAsync(CacheOnly(), Token);
+        var producer = new SyntheticMftProducer(_ => Rows(scannedSize)) { JournalCursor = Cursor };
+        await using var index = await FileIndex.OpenAsync(
+            Fixture.Options(volumeSerial: Serial, producer: ProducerSelection.MftOnly) with
+            {
+                MftSource = new MftIndexSource(producer.Producer)
+            }, Token);
+        Assert.AreEqual(scannedSize, Named(index, "report.txt").Size);
 
         await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
-            [Record(7, 6, "report.txt", SyntheticJournalReason.DataExtend)], Cursor);
+            [Record(7, 6, "report.txt", reason)], Cursor);
 
         var changed = Named(index, "report.txt");
         Assert.IsFalse(changed.IsSizeKnown);
+        Assert.AreEqual(0L, changed.Size);
+        Assert.AreEqual(scannedSize, changed.LastObservedSize);
+        var matches = 0;
+        foreach (var row in index.EnumerateRows(new SearchQuery("report.txt", NameMatchMode.Exact), Token))
+        {
+            Assert.IsFalse(row.IsSizeKnown);
+            Assert.AreEqual(0L, row.Size);
+            Assert.AreEqual(scannedSize, row.LastObservedSize);
+            matches++;
+        }
+
+        Assert.AreEqual(1, matches);
+        Assert.IsEmpty(index.Search(new SearchQuery("report") { SizeMinimum = 0 }, Token));
+        Assert.IsEmpty(index.Search(new SearchQuery("report") { SizeMaximum = scannedSize }, Token));
         Assert.IsFalse(changed.IsLastWriteTimeKnown);
         Assert.AreEqual(DateTime.MinValue, changed.LastWriteTime);
         var ranged = index.Search(new SearchQuery("report")
@@ -160,6 +183,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
 
         Assert.AreEqual(FileChangeKind.Created, change.Kind);
         Assert.IsFalse(change.Entry.IsSizeKnown);
+        Assert.IsNull(change.Entry.LastObservedSize);
         Assert.IsFalse(change.Entry.IsLastWriteTimeKnown);
         Assert.AreEqual(DateTime.MinValue, change.Entry.LastWriteTime);
         Assert.IsEmpty(index.Search(new SearchQuery("created") { LastWriteTimeMaximum = EventMoment }, TestContext.CancellationToken));
@@ -182,6 +206,7 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         {
             var entry = row.ToEntry();
             Assert.AreEqual(entry.Size, row.Size, entry.Name);
+            Assert.AreEqual(entry.LastObservedSize, row.LastObservedSize, entry.Name);
             Assert.AreEqual(entry.IsSizeKnown, row.IsSizeKnown, entry.Name);
             Assert.AreEqual(entry.LastWriteTime, row.LastWriteTime, entry.Name);
             Assert.AreEqual(entry.IsLastWriteTimeKnown, row.IsLastWriteTimeKnown, entry.Name);
@@ -220,6 +245,8 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         var content = Named(reopened, "report.txt");
         Assert.IsFalse(content.IsLastWriteTimeKnown);
         Assert.IsFalse(content.IsSizeKnown);
+        Assert.AreEqual(0L, content.Size);
+        Assert.AreEqual(1234L, content.LastObservedSize);
         var renamed = Named(reopened, "other.txt");
         Assert.IsTrue(renamed.IsLastWriteTimeKnown);
         Assert.AreEqual(OtherScannedMoment, renamed.LastWriteTime);
@@ -228,8 +255,9 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
     [TestMethod]
     public async Task Rescan_ReplacesUnknownMetadataWithTheScansObservations()
     {
-        var producer = new SyntheticMftProducer(_ => Rows().Where(row => row.Row != 8)
-            .Append(new SyntheticRow(8, "stamped-by-journal.txt", 6) { Size = 5, LastWriteTime = ScannedMoment }))
+        var files = Rows().ToDictionary(row => row.Row);
+        files[8] = files[8] with { IsLastWriteTimeUnknown = false, LastWriteTime = ScannedMoment };
+        var producer = new SyntheticMftProducer(_ => files.Values)
         {
             JournalCursor = Cursor,
             ScanTimestamp = ScannedMoment
@@ -239,12 +267,16 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
             {
                 MftSource = new MftIndexSource(producer.Producer)
             }, Token);
+        files[7] = files[7] with { Size = 0 };
         await FileIndexTestAccess.ApplyJournalEntriesAsync(index,
         [
-            Record(7, 6, "report.txt", SyntheticJournalReason.DataExtend),
+            Record(7, 6, "report.txt", SyntheticJournalReason.DataTruncation),
             Record(8, 6, "stamped-by-journal.txt", SyntheticJournalReason.BasicInformationChange)
         ], Cursor);
-        Assert.IsFalse(Named(index, "report.txt").IsLastWriteTimeKnown);
+        var truncated = Named(index, "report.txt");
+        Assert.IsFalse(truncated.IsLastWriteTimeKnown);
+        Assert.IsFalse(truncated.IsSizeKnown);
+        Assert.AreEqual(1234L, truncated.LastObservedSize);
 
         await index.RescanAsync(Token);
 
@@ -252,7 +284,8 @@ public sealed class MetadataFreshnessIndexTests : IndexTreeTestBase
         Assert.IsTrue(rescanned.IsLastWriteTimeKnown);
         Assert.IsTrue(rescanned.IsSizeKnown);
         Assert.AreEqual(ScannedMoment, rescanned.LastWriteTime);
-        Assert.AreEqual(1234, rescanned.Size);
+        Assert.AreEqual(0L, rescanned.Size);
+        Assert.AreEqual(0L, rescanned.LastObservedSize);
         Assert.IsTrue(Named(index, "stamped-by-journal.txt").IsLastWriteTimeKnown);
     }
 

@@ -158,7 +158,10 @@ partial class SampleHost
     // other paths too.
     internal static string DescribeRow(FileEntry entry, bool includeFreed)
     {
-        var size = entry.IsDirectory ? "<dir>" : entry.IsSizeKnown ? entry.Size.ToString(CultureInfo.InvariantCulture) : "?";
+        var size = entry.IsDirectory ? "<dir>"
+            : entry.IsSizeKnown ? entry.Size.ToString(CultureInfo.InvariantCulture)
+            : entry.LastObservedSize is { } estimate ? $"{estimate.ToString(CultureInfo.InvariantCulture)} (estimate)"
+            : "?";
         var line = entry.HasOtherLinks ? $"{entry.Path}  {size}  hard-linked" : $"{entry.Path}  {size}";
         return includeFreed ? $"{line}  deleted={entry.IsDeleted}" : line;
     }

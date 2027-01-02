@@ -71,8 +71,8 @@ sealed partial class BlockWriter
     /// <summary>
     ///     Applies a journal event's metadata to a live row without touching its parent or name:
     ///     the attribute word is replaced, and <paramref name="freshness" /> decides which scanned
-    ///     observations survive. An invalidated observation is marked unknown through the descriptor
-    ///     word before its column is zeroed, so a reader never sees a zero it was told to trust. A
+    ///     observations survive. The descriptor marks a prior size as an estimate and invalidates
+    ///     the last-write time before its column is zeroed. A
     ///     row that is unused or deleted, or an index that names no row, is left untouched;
     ///     callers range-check the index first, because this member never refuses.
     /// </summary>
@@ -98,16 +98,15 @@ sealed partial class BlockWriter
         }
 
         var invalidatesLastWrite = freshness != RowFreshness.Unchanged;
-        var invalidatesSize = freshness == RowFreshness.ContentInvalidated;
         var updatedFlags = flags;
         if (invalidatesLastWrite)
         {
             updatedFlags |= RowFlags.LastWriteTimeUnknown;
         }
 
-        if (invalidatesSize)
+        if (freshness == RowFreshness.ContentInvalidated && (flags & RowFlags.SizeUnknown) == 0)
         {
-            updatedFlags |= RowFlags.SizeUnknown;
+            updatedFlags |= RowFlags.SizeUnknown | RowFlags.SizeEstimate;
         }
 
         var changed = updatedFlags != flags;
@@ -120,13 +119,6 @@ sealed partial class BlockWriter
         if (invalidatesLastWrite && row.ModifiedTicks != 0)
         {
             row.ModifiedTicks = 0;
-            changed = true;
-            Hooks._stored?.Invoke();
-        }
-
-        if (invalidatesSize && row.Size != 0)
-        {
-            row.Size = 0;
             changed = true;
             Hooks._stored?.Invoke();
         }
@@ -167,7 +159,8 @@ sealed partial class BlockWriter
         }
 
         row.Size = size;
-        FileRow.WriteDescriptorWord(ref row, FileRow.DescriptorNameId(descriptor), flags & ~RowFlags.SizeUnknown);
+        FileRow.WriteDescriptorWord(ref row, FileRow.DescriptorNameId(descriptor),
+            flags & ~(RowFlags.SizeUnknown | RowFlags.SizeEstimate));
         return true;
     }
 

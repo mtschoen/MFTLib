@@ -3,8 +3,8 @@ using MFTLib.Index;
 namespace SampleProgram.Direct;
 
 /// <summary>
-///     The largest files in an index: one pass over the rows with a bounded heap, building no name or path. It asks for
-///     one row per file, so a file with several hard links takes one place in the list.
+///     Ranks files by last observed size, including estimates, in one pass with a bounded heap.
+///     One row per file gives a file with several hard links one place in the list.
 /// </summary>
 static class LargestFiles
 {
@@ -23,18 +23,18 @@ static class LargestFiles
         var files = new SearchQuery(null) { Subtree = under, IsDirectory = false, OneRowPerFile = true };
         foreach (var row in index.EnumerateRows(files, cancellationToken))
         {
-            if (!row.IsSizeKnown)
+            if (row.LastObservedSize is not { } size)
             {
                 continue;
             }
 
             if (best.Count < count)
             {
-                best.Enqueue(row.ToEntry(), row.Size);
+                best.Enqueue(row.ToEntry(), size);
             }
-            else if (best.TryPeek(out _, out var smallest) && row.Size > smallest)
+            else if (best.TryPeek(out _, out var smallest) && size > smallest)
             {
-                best.EnqueueDequeue(row.ToEntry(), row.Size);
+                best.EnqueueDequeue(row.ToEntry(), size);
             }
         }
 

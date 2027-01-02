@@ -880,8 +880,10 @@ block in the cache directory, prints each deletion outcome once, and returns 1 i
 
 The common status line prints `LiveRowCount` as name rows and `LiveFileCount` as files (counting each
 linked file once). `largest` and `duplicate-names` are implemented in the sample over `EnumerateRows`. `LargestFiles`
-keeps a bounded heap of live, known-size files (`OneRowPerFile = true`) and prints paths and sizes followed by an entry
-count. `DuplicateNameSieve` and `SieveBitmap` make several hash passes, then group real names
+keeps a bounded heap of live files ranked by `IndexRow.LastObservedSize` (`OneRowPerFile = true`),
+skipping files without an observation. The sample prints paths and sizes followed by an entry count,
+labelling a retained `FileEntry.LastObservedSize` as an estimate when `IsSizeKnown` is false.
+`DuplicateNameSieve` and `SieveBitmap` make several hash passes, then group real names
 without regard to case. The query selects live files; the sample excludes empty names. Members keep
 enumeration order; the verb prints each name, entry count, distinct file count by `RecordKey`, and first member's path. Only the bitmaps
 are bounded (about 80 MiB at maximum bucket count); final candidate and duplicate-group storage

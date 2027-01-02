@@ -213,6 +213,24 @@ public sealed class JournalMutatorLinkRuleTests : IDisposable
     }
 
     [TestMethod]
+    public void ALinkAddedAfterAWrite_SharesTheEstimateOfEveryExistingName()
+    {
+        _journal.Seed(Linked, InA("a"), InB("b"));
+        _journal.Apply([Record(InB("b"), UsnReason.DataExtend | UsnReason.Close)]);
+
+        _journal.Apply(AddHardLink(Linked, InB("c")));
+
+        AssertNames("A/a", "B/b", "B/c");
+        foreach (var row in _journal.Writer.LinksOf(FirstFile).Append(FirstFile))
+        {
+            var entry = FileEntry.Create(_journal.Indexed, row);
+            Assert.IsFalse(entry.IsSizeKnown);
+            Assert.AreEqual(0L, entry.Size);
+            Assert.AreEqual(Size, entry.LastObservedSize);
+        }
+    }
+
+    [TestMethod]
     public void ALinkRecordWithAnUnreportedWrite_ReportsBoth()
     {
         _journal.Seed(Linked, InA("a"));
@@ -316,6 +334,7 @@ public sealed class JournalMutatorLinkRuleTests : IDisposable
         CollectionAssert.AreEquivalent(new[] { "Deleted B/b", "Deleted B/c", "Created A/new" }, changes);
         Assert.AreEqual("Created A/new", changes[^1]);
         AssertNames("A/new");
+        Assert.IsNull(FileEntry.Create(_journal.Indexed, FirstFile).LastObservedSize);
         Assert.AreEqual((Folders + 1, 1u), _journal.LiveCounts);
     }
 

@@ -252,6 +252,7 @@ public class BlockLayoutTests
     [DataRow((ushort)RowFlags.SubtreeSkipped, (ushort)16)]
     [DataRow((ushort)RowFlags.LastWriteTimeUnknown, (ushort)32)]
     [DataRow((ushort)RowFlags.DeletePending, (ushort)64)]
+    [DataRow((ushort)RowFlags.SizeEstimate, (ushort)512)]
     public void RowFlags_HaveDistinctSingleBitValues(ushort flag, ushort expected)
     {
         Assert.AreEqual(expected, flag);

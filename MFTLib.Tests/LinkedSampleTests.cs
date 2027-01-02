@@ -29,6 +29,19 @@ public class LinkedSampleTests
     }
 
     [TestMethod]
+    public async Task Largest_RanksAnInvalidatedSizeAndLabelsItAsAnEstimate()
+    {
+        await using var linked = await new LinkedIndex().File(8, "big.bin", size: 900)
+            .File(9, "small.bin", size: 100).OpenAsync();
+        linked.Writer.UpdateRowMetadata(8, (uint)FileAttributes.Archive, RowFreshness.ContentInvalidated);
+
+        var largest = SampleProgram.Direct.LargestFiles.Find(linked.Index, 1, under: null, TestContext.CancellationToken).Single();
+
+        Assert.AreEqual($"{linked.Entry(8).Path}  900 (estimate)",
+            SampleProgram.Direct.SampleHost.DescribeRow(largest, includeFreed: false));
+    }
+
+    [TestMethod]
     public async Task WatchTotals_CountALinkedFilesBytesOnce()
     {
         await using var linked = await OpenAsync();

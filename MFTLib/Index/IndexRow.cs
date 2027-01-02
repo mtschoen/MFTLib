@@ -81,7 +81,7 @@ public readonly ref struct IndexRow
     {
         get
         {
-            var value = _row.Size;
+            var value = _row.KnownSizeOrZero;
             GC.KeepAlive(_resources);
             return value;
         }
@@ -96,6 +96,21 @@ public readonly ref struct IndexRow
         get
         {
             var value = _row.SizeKnown;
+            GC.KeepAlive(_resources);
+            return value;
+        }
+    }
+
+    /// <summary>
+    ///     Last observed length in bytes, including zero, or null if the index has no observation.
+    ///     A value is only an estimate when <see cref="IsSizeKnown" /> is false.
+    ///     Same value as <see cref="FileEntry.LastObservedSize" />.
+    /// </summary>
+    public long? LastObservedSize
+    {
+        get
+        {
+            var value = _row.LastObservedSize;
             GC.KeepAlive(_resources);
             return value;
         }

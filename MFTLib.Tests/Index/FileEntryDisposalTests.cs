@@ -172,6 +172,7 @@ public class FileEntryDisposalTests
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.Name);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.Size);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.IsSizeKnown);
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.LastObservedSize);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.LastWriteTime);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.Attributes);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = entry.IsDirectory);

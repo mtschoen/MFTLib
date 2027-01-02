@@ -251,7 +251,8 @@ public sealed partial class JournalMutatorTests : IAsyncDisposable
         Assert.IsFalse(_block.Rows[2].LastWriteTimeKnown);
         Assert.AreEqual(0L, _block.Rows[2].ModifiedTicks);
         Assert.IsFalse(_block.Rows[2].SizeKnown);
-        Assert.AreEqual(0L, _block.Rows[2].Size);
+        Assert.AreEqual(100L, _block.Rows[2].Size);
+        Assert.AreEqual(0L, changes[0].Entry.Size);
     }
 
     [TestMethod]

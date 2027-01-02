@@ -139,6 +139,7 @@ MFTLib.Index.FileEntry :: property public IsDisposed { get; } : bool
 MFTLib.Index.FileEntry :: property public IsLastWriteTimeKnown { get; } : bool
 MFTLib.Index.FileEntry :: property public IsSizeKnown { get; } : bool
 MFTLib.Index.FileEntry :: property public IsValid { get; } : bool
+MFTLib.Index.FileEntry :: property public LastObservedSize { get; } : long?
 MFTLib.Index.FileEntry :: property public LastWriteTime { get; } : System.DateTime
 MFTLib.Index.FileEntry :: property public Name { get; } : string
 MFTLib.Index.FileEntry :: property public Parent { get; } : MFTLib.Index.FileEntry?
@@ -210,6 +211,7 @@ MFTLib.Index.IndexRow :: property public IsDeleted { get; } : bool
 MFTLib.Index.IndexRow :: property public IsDirectory { get; } : bool
 MFTLib.Index.IndexRow :: property public IsLastWriteTimeKnown { get; } : bool
 MFTLib.Index.IndexRow :: property public IsSizeKnown { get; } : bool
+MFTLib.Index.IndexRow :: property public LastObservedSize { get; } : long?
 MFTLib.Index.IndexRow :: property public LastWriteTime { get; } : System.DateTime
 MFTLib.Index.IndexRow :: property public Name { get; } : System.ReadOnlySpan<char>
 MFTLib.Index.IndexRow :: property public RecordKey { get; } : MFTLib.Index.IndexRecordKey

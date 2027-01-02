@@ -14,7 +14,7 @@ namespace MFTLib.Index;
 sealed partial class JournalMutator
 {
     const RowFlags CopiedFlags =
-        RowFlags.InUse | RowFlags.Directory | RowFlags.SizeUnknown | RowFlags.LastWriteTimeUnknown;
+        RowFlags.InUse | RowFlags.Directory | RowFlags.SizeUnknown | RowFlags.SizeEstimate | RowFlags.LastWriteTimeUnknown;
 
     /// <summary>What one name record did: the row whose event it already raised, or the refusal that stopped it.</summary>
     readonly record struct NameChange(uint? ReportedRow = null, WriteRefusal Refusal = WriteRefusal.None,

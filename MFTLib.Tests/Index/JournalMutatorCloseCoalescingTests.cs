@@ -57,7 +57,8 @@ public class JournalMutatorCloseCoalescingTests
         Assert.IsFalse(fixture.Block.Rows[7].LastWriteTimeKnown);
         Assert.AreEqual(0L, fixture.Block.Rows[7].ModifiedTicks);
         Assert.IsFalse(fixture.Block.Rows[7].SizeKnown);
-        Assert.AreEqual(0L, fixture.Block.Rows[7].Size);
+        Assert.AreEqual(99L, fixture.Block.Rows[7].Size);
+        Assert.AreEqual(0L, first[0].Entry.Size);
     }
 
     [TestMethod]
@@ -73,6 +74,8 @@ public class JournalMutatorCloseCoalescingTests
 
         Assert.HasCount(1, second);
         Assert.AreEqual(FileChangeKind.Modified, second[0].Kind);
+        Assert.IsFalse(second[0].Entry.IsSizeKnown);
+        Assert.AreEqual(99L, second[0].Entry.LastObservedSize);
     }
 
     [TestMethod]

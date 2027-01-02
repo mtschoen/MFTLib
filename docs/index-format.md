@@ -397,8 +397,8 @@ costs the one comparison a bounds check needs.
 | 4 | attributes | u32 | Source attributes with the Win32 directory bit derived from the row flags |
 | 8 | name identifier | u32 | Index into the name entry table; zero means no name (descriptor word low 32 bits) |
 | 12 | reserved | u16 | Zero (descriptor word bits 32..47) |
-| 14 | row flags | u16 | 1 in use, 2 directory, 4 tombstone, 8 size unknown, 16 subtree skipped, 32 last-write time unknown, 64 delete-pending, 128 has other links, 256 rename pending (descriptor word bits 48..63) |
-| 16 | size | i64 | Bytes; zero for directories and size-unknown rows |
+| 14 | row flags | u16 | 1 in use, 2 directory, 4 tombstone, 8 size unknown, 16 subtree skipped, 32 last-write time unknown, 64 delete-pending, 128 has other links, 256 rename pending, 512 size estimate (descriptor word bits 48..63) |
+| 16 | size | i64 | Last observed bytes; zero for directories and rows without an observation |
 | 24 | modified | i64 | UTC ticks of the last-write time a scan observed; zero for last-write-unknown rows |
 
 The size and modified columns hold only what a producer observed. A journal record carries neither a size nor
@@ -408,10 +408,24 @@ journal therefore marks observations unknown instead of replacing them, and a ro
 
 | Journal event | Size | Modified | Attributes |
 | --- | --- | --- | --- |
-| Create, or hydration of a row the index never had | zero, size unknown | zero, last-write unknown | from the record |
-| `DataOverwrite`, `DataExtend` or `DataTruncation` | zero, size unknown | zero, last-write unknown | from the record |
+| Create, or hydration of a row the index never had | zero, size unknown, no estimate | zero, last-write unknown | from the record |
+| `DataOverwrite`, `DataExtend` or `DataTruncation` | size unknown, keep any observation as an estimate | zero, last-write unknown | from the record |
 | `BasicInfoChange` | kept, with its flag | zero, last-write unknown | from the record |
 | Rename, move or close alone, or any reason not listed above | kept, with its flag | kept, with its flag | from the record |
+
+`IndexRow` and `FileEntry` read the same three size states:
+
+| Size flags | `IsSizeKnown` | `Size` | `LastObservedSize` |
+| --- | --- | --- | --- |
+| Neither | true | observed bytes | observed bytes |
+| `SizeUnknown` alone | false | 0 | null |
+| `SizeUnknown` and `SizeEstimate` | false | 0 | observed bytes, possibly zero |
+
+The writer publishes the two flags together. A second content change keeps the same estimate;
+even a truncation reports no new length. A change to a row with no observation cannot produce
+an estimate. All live names of one file receive the invalidation, and an added link copies both
+flags and the size. A cache reopen preserves them. Reusing a slot for a new file discards the
+prior observation. A rescan supplies the replacement block's own observations.
 
 Both scan and journal writes derive `FileAttributes.Directory` (`0x10`) from `RowFlags.Directory`.
 All other attribute bits, including raw high bits, are preserved. Some directories carry `0x10000000` in
@@ -1056,11 +1070,11 @@ Rows are dense by NTFS record number: row i is record i, with unused slots left
 empty and the volume root at row 5 (`BlockHeader.RootRow`). `RowCount` is the
 highest written slot plus one. `LiveRowCount` counts live names, directories included.
 `LiveFileCount` counts a linked file once while any of its names is live. Both exclude tombstones
-and delete-pending names. A size-unknown row carries `RowFlags.SizeUnknown` and a zero size
+and delete-pending names. A scan writes `RowFlags.SizeUnknown` alone among the size flags and a zero size
 when no usable data size was found in the base record or any in-use extension of the same file
-(a named stream, a nonzero lowest VCN, a negative nonresident size or no `$DATA`), or when a journal
-event invalidated the scanned size. A known zero size means an
-empty file or a directory.
+(a named stream, a nonzero lowest VCN, a negative nonresident size or no `$DATA`). A known zero size
+means an empty file or a directory. Journal invalidation retains an observed size at offset 16
+with both size flags set, as described under [Row](#row).
 
 The record row takes the first non-DOS `$FILE_NAME` in the base record. A base with an
 `$ATTRIBUTE_LIST` and no such name takes the first non-DOS name in extension record order.

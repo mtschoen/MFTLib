@@ -87,9 +87,11 @@ public class JournalMutatorMetadataFreshnessTests
         var row = fixture.Block.Rows[(int)FileRowIndex];
         Assert.IsFalse(row.SizeKnown);
         Assert.IsFalse(row.LastWriteTimeKnown);
-        Assert.AreEqual(0L, row.Size);
+        Assert.AreEqual(ScannedSize, row.Size);
+        Assert.AreEqual(RowFlags.SizeEstimate, row.Flags & RowFlags.SizeEstimate);
         Assert.AreEqual(0L, row.ModifiedTicks);
         Assert.IsFalse(change.Entry.IsSizeKnown);
+        Assert.AreEqual(0L, change.Entry.Size);
         Assert.IsFalse(change.Entry.IsLastWriteTimeKnown);
         Assert.AreEqual(DateTime.MinValue, change.Entry.LastWriteTime);
     }
@@ -131,6 +133,7 @@ public class JournalMutatorMetadataFreshnessTests
 
         var row = fixture.Block.Rows[(int)FileRowIndex];
         Assert.IsFalse(row.SizeKnown);
+        Assert.AreEqual(ScannedSize, row.Size);
         Assert.IsFalse(row.LastWriteTimeKnown);
     }
 
@@ -200,16 +203,23 @@ public class JournalMutatorMetadataFreshnessTests
     }
 
     [TestMethod]
-    public async Task CreateReusingAKnownRowSlot_ReplacesTheScanObservationsWithUnknown()
+    [DataRow("notes.txt")]
+    [DataRow("reused.txt")]
+    public async Task CreateReusingARowSlot_DiscardsThePreviousEstimate(string name)
     {
         await using var fixture = new MutatorFixture();
+        var modified = fixture.Apply([CreateEntry(FileRowIndex, 6, "notes.txt", UsnReason.DataExtend | UsnReason.Close,
+            fixture.Timestamp, sequenceNumber: 1)]).Single();
+        Assert.AreEqual(ScannedSize, modified.Entry.LastObservedSize);
         fixture.Apply([CreateEntry(FileRowIndex, 6, "notes.txt", UsnReason.FileDelete | UsnReason.Close,
             fixture.Timestamp, sequenceNumber: 1)]);
 
-        fixture.Apply([CreateEntry(FileRowIndex, 6, "reused.txt", UsnReason.FileCreate, fixture.Timestamp.AddMinutes(1),
-            sequenceNumber: 2)]);
+        var created = fixture.Apply([CreateEntry(FileRowIndex, 6, name, UsnReason.FileCreate, fixture.Timestamp.AddMinutes(1),
+            sequenceNumber: 2)]).Single();
 
+        Assert.IsNull(created.Entry.LastObservedSize);
         var row = fixture.Block.Rows[(int)FileRowIndex];
+        Assert.AreEqual(0L, row.Size);
         Assert.IsFalse(row.IsDeleted);
         Assert.IsFalse(row.SizeKnown);
         Assert.IsFalse(row.LastWriteTimeKnown);
@@ -231,6 +241,7 @@ public class JournalMutatorMetadataFreshnessTests
         var row = fixture.Block.Rows[20];
         Assert.IsTrue(row.IsInUse);
         Assert.IsFalse(row.SizeKnown);
+        Assert.IsNull(row.LastObservedSize);
         Assert.IsFalse(row.LastWriteTimeKnown);
         Assert.AreEqual(0L, row.ModifiedTicks);
     }

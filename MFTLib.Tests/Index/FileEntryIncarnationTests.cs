@@ -67,6 +67,7 @@ public class FileEntryIncarnationTests
             [nameof(FileEntry.Parent)] = () => retained.Parent,
             [nameof(FileEntry.Size)] = () => retained.Size,
             [nameof(FileEntry.IsSizeKnown)] = () => retained.IsSizeKnown,
+            [nameof(FileEntry.LastObservedSize)] = () => retained.LastObservedSize,
             [nameof(FileEntry.LastWriteTime)] = () => retained.LastWriteTime,
             [nameof(FileEntry.IsLastWriteTimeKnown)] = () => retained.IsLastWriteTimeKnown,
             [nameof(FileEntry.Attributes)] = () => retained.Attributes,

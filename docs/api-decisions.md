@@ -180,10 +180,19 @@ exposes `LastWriteTime` and `Attributes` for full row-column parity with `FileEn
 `LastWriteTimeUnknown` read `LastWriteTime == DateTime.MinValue` and are excluded when `SearchQuery` specifies
 `LastWriteTimeMinimum` or `LastWriteTimeMaximum`, matching `SizeUnknown`.
 
-The journal applies these freshness rules, all through `BlockWriter` under the block's access scope with the
-descriptor word written atomically. A create or hydration of an unseen row, and a content modification
-(`DataOverwrite`, `DataExtend`, `DataTruncation`), zero the size and last-write columns and set both unknown
-flags. `BasicInfoChange` zeroes the last-write column, sets
+**Amended (owner ruling 2027-01-02, [missing file sizes, issue 1835](/schoen/MFTLib/issues/1835)):**
+Retain the last observed size as an estimate on data changes and refresh the size on final close
+when an explicit broker refresh obtains a new observation. `IndexRow.LastObservedSize` and
+`FileEntry.LastObservedSize` return the observed byte length, including zero, or null for no observation.
+With `IsSizeKnown` false, a non-null value is only an estimate. `Size` returns zero and size bounds
+exclude the row. This lets cache-only reports rank large files during writes without opening files or
+silently treating estimates as exact. Reading either property performs no refresh.
+
+The journal applies these freshness rules through `BlockWriter` under the block's access scope with the
+descriptor word written atomically. A create or hydration of an unseen row starts with no observation.
+A content modification (`DataOverwrite`, `DataExtend`, `DataTruncation`) sets both unknown flags,
+retains any observed length on every live link and zeroes the last-write column.
+`BasicInfoChange` zeroes the last-write column, sets
 `LastWriteTimeUnknown` and keeps the size with its flag. Rename, move, close and every other reason update the
 parent, name and attributes only. The walk producer stamps root row 0 with the root directory's real
 attributes and last-write time, or sets `LastWriteTimeUnknown` when the directory cannot be read; it never
@@ -208,10 +217,10 @@ full `IndexRow` column parity so row loops never need `ToEntry()` just to inspec
 `IsLastWriteTimeKnown`, or `Attributes`. Replacing a scanned last-write value with a rename's
 later event time would incorrectly match a recent-write query. Journal-created entries also lack
 metadata the journal does not carry, and journal modifications (`DataOverwrite`, `DataExtend`, `DataTruncation`,
-`BasicInfoChange`) invalidate previously scanned metadata until the next scan.
+`BasicInfoChange`) invalidate the affected fields until a new observation.
 
-**Revisit only if:** consumers explicitly request a separately identified metadata-refresh operation or need
-freshness information that the observation/invalidation model cannot express.
+**Revisit only if:** consumers need freshness information that the distinction between known,
+estimated and unobserved values cannot express.
 
 ## A subtree anchor belongs to the queried view's current root block
 
@@ -488,7 +497,7 @@ scan already superseded. A create that rewrites a live row with the same number 
 previously retained handles do not silently alias the new file: `IsDeleted` reads `true`, `Open` and `OpenStream` throw
 `FileNotFoundException` without an open-by-id call, `Children` returns empty, `Subtree` queries reject the
 superseded anchor with `ArgumentException`, and reading overwritten row columns (`Name`, `Path`, `Parent`,
-`IsDirectory`, `Size`, `IsSizeKnown`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`) throws `InvalidOperationException`.
+`IsDirectory`, `Size`, `IsSizeKnown`, `LastObservedSize`, `LastWriteTime`, `IsLastWriteTimeKnown`, `Attributes`) throws `InvalidOperationException`.
 Equality (`Equals`, `GetHashCode`, `==`, `!=`) compares the view's root block, row index and sequence
 number. A rename or move of the same file keeps its sequence number, so its handles stay live. `FileChange.Entry`
 of a `Deleted` notification whose slot was later reused reports `IsDeleted`; callers read `FileChange.Name`, `Path`,

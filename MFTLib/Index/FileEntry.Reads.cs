@@ -15,8 +15,8 @@ public readonly partial record struct FileEntry
 
     /// <summary>
     ///     Gets the file length in bytes, or zero for directories and unknown sizes. This is the length the
-    ///     last scan produced. A journal content change or a journal-created row makes the size unknown instead of
-    ///     leaving a stale value, while a file held open by a writer can change length on disk with no further
+    ///     last scan produced. A journal content change or a journal-created row makes the size unknown.
+    ///     A file held open by a writer can change length on disk with no further
     ///     journal record until close, so a watched row and a fresh scan can each hold a different known length.
     ///     Read the file or rescan after writers close when the current length is required.
     /// </summary>
@@ -28,6 +28,15 @@ public readonly partial record struct FileEntry
     ///     observed and not yet invalidated by the journal, not freshly queried from the file system.
     /// </summary>
     public bool IsSizeKnown => Read<SizeKnownRead, bool>();
+
+    /// <summary>
+    ///     Gets the last observed length in bytes, including zero, or null if the index has no observation.
+    ///     When <see cref="IsSizeKnown" /> is false, a retained length is only an estimate and can be too
+    ///     large or too small. Reading it performs no file system lookup.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This is the default entry value, or a newer file has reused this entry's row slot.</exception>
+    /// <exception cref="ObjectDisposedException">The owning <see cref="FileIndex" /> has been disposed.</exception>
+    public long? LastObservedSize => Read<LastObservedSizeRead, long?>();
 
     /// <summary>
     ///     Gets the last-write time in UTC, as the last scan observed it, or <see cref="DateTime.MinValue" /> when
@@ -134,7 +143,12 @@ public readonly partial record struct FileEntry
 
     readonly struct SizeRead : IMappingRead<long>
     {
-        public static long Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).Size;
+        public static long Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).KnownSizeOrZero;
+    }
+
+    readonly struct LastObservedSizeRead : IMappingRead<long?>
+    {
+        public static long? Read(in FileEntry entry, PinnedRootBlock pinned) => entry.RowIn(pinned).LastObservedSize;
     }
 
     readonly struct SizeKnownRead : IMappingRead<bool>

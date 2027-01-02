@@ -18,7 +18,7 @@ enum RowFlags : ushort
     /// <summary>The record was deleted. The name is retained so a change feed can still name it.</summary>
     Tombstone = 4,
 
-    /// <summary>The producer could not determine the size, or a journal event invalidated the scanned size; the size column holds zero.</summary>
+    /// <summary>The producer could not determine the size, or a journal event invalidated it.</summary>
     SizeUnknown = 8,
 
     /// <summary>An access denial stopped the walk from reading below this directory, so its subtree is absent.</summary>
@@ -46,5 +46,8 @@ enum RowFlags : ushort
     HasOtherLinks = 128,
 
     /// <summary>A rename record gave this name as its old one, and the record with the new name has not arrived yet.</summary>
-    RenamePending = 256
+    RenamePending = 256,
+
+    /// <summary>With <see cref="SizeUnknown" />, the size column retains an earlier observation, including zero.</summary>
+    SizeEstimate = 512
 }
