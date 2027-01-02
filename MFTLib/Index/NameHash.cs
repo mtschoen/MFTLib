@@ -6,6 +6,11 @@ static class NameHash
     const ulong OffsetBasis = 14695981039346656037UL;
     const ulong Prime = 1099511628211UL;
 
+    /// <summary>
+    /// Both byte steps of a unit whose high byte is zero: XOR with zero changes nothing, leaving two multiplies.
+    /// </summary>
+    const ulong PrimeSquared = unchecked(Prime * Prime);
+
     internal static ulong Compute(ReadOnlySpan<char> name)
     {
         if (NameFolding.IsAscii(name))
@@ -53,8 +58,7 @@ static class NameHash
         foreach (var character in name)
         {
             var folded = (uint)(character - 'a') <= 'z' - 'a' ? character - ('a' - 'A') : character;
-            hash = unchecked((hash ^ (byte)folded) * Prime);
-            hash = unchecked(hash * Prime);
+            hash = unchecked((hash ^ (byte)folded) * PrimeSquared);
         }
 
         return hash;
@@ -62,6 +66,12 @@ static class NameHash
 
     static void AddUnit(ref ulong hash, char character)
     {
+        if (character <= byte.MaxValue)
+        {
+            hash = unchecked((hash ^ character) * PrimeSquared);
+            return;
+        }
+
         hash = unchecked((hash ^ (byte)character) * Prime);
         hash = unchecked((hash ^ (byte)(character >> 8)) * Prime);
     }
