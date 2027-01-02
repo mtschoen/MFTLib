@@ -29,24 +29,27 @@ public sealed class WatchSharedSampleHostTests : SharedSampleHostTests
     [TestMethod]
     [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
     [TestCategory("OsSpecific")]
-    public void Run_NoUserProfile_PrintsMessageAndReturnsTwo()
+    public void Run_NoLocalApplicationDataDirectory_PrintsMessageAndReturnsTwo()
     {
         var previousHome = Environment.GetEnvironmentVariable("HOME");
+        var previousDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         var lines = new List<string>();
         var subject = new WatchSampleHostSubject(new LineCollectingWriter(lines), TextReader.Null, new FakeTimeProvider(), () => { });
         int result;
         try
         {
             Environment.SetEnvironmentVariable("HOME", " ");
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", null);
             result = subject.Run(["cache"]);
         }
         finally
         {
             Environment.SetEnvironmentVariable("HOME", previousHome);
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", previousDataHome);
         }
 
         var all = string.Join(Environment.NewLine, lines);
         Assert.AreEqual(2, result, all);
-        Assert.Contains(line => line.StartsWith("No user profile is available. Set --cache-directory.", StringComparison.Ordinal), lines, all);
+        Assert.Contains(line => line.StartsWith("No local application data directory is available. Set --cache-directory.", StringComparison.Ordinal), lines, all);
     }
 }

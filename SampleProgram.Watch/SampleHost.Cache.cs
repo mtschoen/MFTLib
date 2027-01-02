@@ -2,13 +2,13 @@ namespace SampleProgram.Watch;
 
 partial class SampleHost
 {
-    internal static string CacheDirectoryFromProfile(string? profileDirectory)
+    internal static string CacheDirectoryFromLocalApplicationData(string? localApplicationDataDirectory)
     {
-        if (string.IsNullOrWhiteSpace(profileDirectory))
+        if (string.IsNullOrWhiteSpace(localApplicationDataDirectory))
         {
-            throw new ArgumentException("No user profile is available. Set --cache-directory.", nameof(profileDirectory));
+            throw new ArgumentException("No local application data directory is available. Set --cache-directory.", nameof(localApplicationDataDirectory));
         }
 
-        return Path.Combine(profileDirectory, ".MFTLib.Sample.Watch", "cache");
+        return Path.Combine(localApplicationDataDirectory, "MFTLib.Sample.Watch", "cache");
     }
 }

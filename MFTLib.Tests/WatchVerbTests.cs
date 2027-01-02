@@ -245,10 +245,10 @@ public sealed partial class WatchVerbTests : IDisposable
     }
 
     [TestMethod]
-    public async Task Run_CachedModes_UseTheSampleProfileRootForProductionAndInventory()
+    public async Task Run_CachedModes_UseTheSampleLocalApplicationDataRootForProductionAndInventory()
     {
-        var root = SampleHost.CacheDirectoryFromProfile(TemporaryDirectoryPath);
-        Assert.AreEqual(Path.Combine(TemporaryDirectoryPath, ".MFTLib.Sample.Watch", "cache"), root);
+        var root = SampleHost.CacheDirectoryFromLocalApplicationData(TemporaryDirectoryPath);
+        Assert.AreEqual(Path.Combine(TemporaryDirectoryPath, "MFTLib.Sample.Watch", "cache"), root);
 
         await using var handle = BrokerTestHarness.StartInProcess(Volumes(), new FakeTimeProvider());
         var lines = new List<string>();
@@ -270,7 +270,7 @@ public sealed partial class WatchVerbTests : IDisposable
             "SampleProgram.Watch/SampleHost.Verbs.cs",
             "SampleProgram.Watch/SampleHost.Broker.cs"
         }.Select(RepositoryFiles.Read));
-        Assert.AreEqual(1, CacheDirectoryFromProfileCallRegex().Count(hostSource),
+        Assert.AreEqual(1, CacheDirectoryFromLocalApplicationDataCallRegex().Count(hostSource),
             "Run resolves the cache root; cache and broker verbs consume that value.");
     }
 
@@ -278,20 +278,22 @@ public sealed partial class WatchVerbTests : IDisposable
     [DataRow(null)]
     [DataRow("")]
     [DataRow(" \t")]
-    public void Run_CacheWithoutAProfile_RequiresAnExplicitDirectory(string? profile)
+    public void Run_CacheWithoutALocalApplicationDataDirectory_RequiresAnExplicitDirectory(string? localApplicationDataDirectory)
     {
         var exception = Assert.ThrowsExactly<ArgumentException>(() =>
-            SampleHost.CacheDirectoryFromProfile(profile));
+            SampleHost.CacheDirectoryFromLocalApplicationData(localApplicationDataDirectory));
         Assert.IsTrue(exception.Message.Contains("--cache-directory", StringComparison.Ordinal));
     }
 
     [TestMethod]
-    public void SampleCacheDirectory_FromSuppliedProfile_IsPure()
+    public void SampleCacheDirectory_FromSuppliedLocalApplicationData_IsPure()
     {
-        var profile = Path.Combine(TemporaryDirectoryPath, "absent-profile");
+        var localApplicationDataDirectory = Path.Combine(TemporaryDirectoryPath, "absent-local-application-data");
 
-        Assert.AreEqual(Path.Combine(profile, ".MFTLib.Sample.Watch", "cache"), SampleHost.CacheDirectoryFromProfile(profile));
-        Assert.IsFalse(Directory.Exists(profile));
+        Assert.AreEqual(
+            Path.Combine(localApplicationDataDirectory, "MFTLib.Sample.Watch", "cache"),
+            SampleHost.CacheDirectoryFromLocalApplicationData(localApplicationDataDirectory));
+        Assert.IsFalse(Directory.Exists(localApplicationDataDirectory));
     }
 
     // The run is attended and unelevated, so the heads-up dialog precedes the broker launch.
@@ -327,6 +329,6 @@ public sealed partial class WatchVerbTests : IDisposable
         };
     }
 
-    [GeneratedRegex(@"\bCacheDirectoryFromProfile\(profileDirectory\)")]
-    private static partial Regex CacheDirectoryFromProfileCallRegex();
+    [GeneratedRegex(@"\bCacheDirectoryFromLocalApplicationData\(localApplicationDataDirectory\)")]
+    private static partial Regex CacheDirectoryFromLocalApplicationDataCallRegex();
 }

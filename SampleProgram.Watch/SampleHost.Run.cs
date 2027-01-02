@@ -45,8 +45,8 @@ partial class SampleHost
             {
                 if (parsed.CacheDirectory is null)
                 {
-                    var profileDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                    parsed = parsed with { CacheDirectory = CacheDirectoryFromProfile(profileDirectory) };
+                    var localApplicationDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    parsed = parsed with { CacheDirectory = CacheDirectoryFromLocalApplicationData(localApplicationDataDirectory) };
                 }
             }
             catch (ArgumentException exception)

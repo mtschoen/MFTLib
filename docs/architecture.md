@@ -522,8 +522,9 @@ with a directory that cannot be created or secured.
 creating them. Dump sources require null `CacheMode` and `CacheDirectory` and default `CacheTag`. An
 unset `CacheMode` resolves to `Persistent`, or to `Disabled` for a dump source; `ExistingOnly` and
 `Persistent` both require the directory. Watch defaults to
-`<user profile>/.MFTLib.Sample.Watch/cache`, one folder for every root and scan shape, used for
-production and cache inventory/deletion. Without a profile, it requires `--cache-directory`. Direct
+`<local application data>/MFTLib.Sample.Watch/cache` (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or
+`~/.local/share` elsewhere), one folder for every root and scan shape, used for production and cache
+inventory/deletion. When that directory does not exist, it requires `--cache-directory`. Direct
 opens `CacheMode.Disabled`.
 
 ### Consumer cache identity
