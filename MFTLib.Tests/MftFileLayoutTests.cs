@@ -12,7 +12,7 @@ namespace MFTLib.Tests;
 [OSCondition(OperatingSystems.Windows)]
 [TestCategory("OsSpecific")]
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public sealed class MftFileLayoutTests
+public sealed partial class MftFileLayoutTests
 {
     const ulong Reference = (1UL << 48) | 9;
 
@@ -21,6 +21,7 @@ public sealed class MftFileLayoutTests
     {
         NativeTestHooks.NativeResetTestState();
         FileUtilities.Hooks.ResetToDefaults();
+        Kernel32.Hooks.ResetToDefaults();
     }
 
     static FileLayoutResult Query()
@@ -197,6 +198,7 @@ public sealed class MftFileLayoutTests
     [DataRow(48, 0, 40)]
     [DataRow(52, 0, 55)]
     [DataRow(52, 0, int.MaxValue)]
+    [DataRow(44, 0, int.MaxValue)]
     [DataRow(4, 8, 0)]
     [DataRow(4, 0, int.MaxValue)]
     [DataRow(32, 0, 100)]

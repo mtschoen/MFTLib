@@ -34,12 +34,12 @@ sealed partial class MountedMftFake
         const uint handleEndOfFile = 38;
         const uint insufficientBuffer = 122;
         const uint invalidParameter = 87;
-        const int restartNamesAndExtraInfo = 0x13;
+        const int restartNamesStreamsAndExtraInfo = 0x37;
         const int filterByFileReference = 2;
         returned = 0;
         var reference = (ulong)Marshal.ReadInt64(input, 16);
         LinkQueries.Add((reference, outputSize));
-        if (Marshal.ReadInt32(input) != 1 || Marshal.ReadInt32(input, 4) != restartNamesAndExtraInfo ||
+        if (Marshal.ReadInt32(input) != 1 || Marshal.ReadInt32(input, 4) != restartNamesStreamsAndExtraInfo ||
             Marshal.ReadInt32(input, 8) != filterByFileReference || (ulong)Marshal.ReadInt64(input, 24) != reference)
         {
             return invalidParameter;

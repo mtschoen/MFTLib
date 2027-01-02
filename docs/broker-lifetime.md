@@ -148,9 +148,11 @@ defines the volume query and capacity planning.
 
 Before postings, `ScanWindow` reads bounded journal chunks to a fixed tip. For each scanned file
 with a hard-link change, a rename among multiple names, or any change and a name in an extension,
-it uses the scan handle
-to ask `FSCTL_QUERY_FILE_LAYOUT` for every non-DOS name and the last USN together. It checks the
-full file reference, grows the buffer from 64 KiB up to 1 MiB, and reads through that USN, even
+it uses the scan handle to ask `FSCTL_QUERY_FILE_LAYOUT` for every non-DOS name and the last USN.
+The same internal read returns the logical EOF of the unnamed `$DATA` stream, which name restoration
+does not consume. It requests streams including those with no clusters allocated and skips extent maps.
+An empty stream has size zero; directories and files without an unnamed `$DATA` stream have no size.
+The scan checks the full file reference, grows the buffer from 64 KiB up to 1 MiB, and reads through that USN, even
 past the fixed tip. A layout for another record number fails the scan. The same record number with
 another sequence, no file entry, no name entries and DOS-only names all leave the requested file
 without a usable answer. As for file-not-found or end-of-enumeration, the host reads to a tip taken

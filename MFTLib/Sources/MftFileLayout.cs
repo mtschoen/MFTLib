@@ -17,14 +17,18 @@ enum FileLayoutMiss
 }
 
 readonly record struct FileLayoutResult(FileLinksAnswer? Answer, FileLayoutMiss? Miss = null,
-    ulong? ReturnedReference = null);
+    ulong? ReturnedReference = null)
+{
+    internal long? LogicalSize { get; init; }
+}
 
-/// <summary>Reads one file's names and last USN together on the scan's borrowed, serial-checked handle.</summary>
+/// <summary>Reads a file's names, last USN and unnamed data size together on the borrowed volume handle.</summary>
 sealed class MftFileLayout(SafeHandle handle)
 {
     const int MaximumBytes = 1024 * 1024;
     const int FileHeader = 40;
     const int NameHeader = 24;
+    const int StreamHeader = 48;
     const int UsnOffset = 48;
     const ulong RecordMask = (1UL << 48) - 1;
     const uint InsufficientBuffer = 122;
@@ -83,16 +87,17 @@ sealed class MftFileLayout(SafeHandle handle)
         var information = ReadInformation(file, reference, returned);
         var offset = BinaryPrimitives.ReadInt32LittleEndian(file[24..]);
         var names = ReadNames(file, offset, information, reference, returned, cancellationToken);
+        var size = ReadSize(file, offset, information, reference, returned, cancellationToken);
         if (returned != reference)
         {
             return new(null, FileLayoutMiss.ReusedRecord, returned);
         }
         if (names.Count == 0)
         {
-            return new(null, offset == 0 ? FileLayoutMiss.NoNames : FileLayoutMiss.DosOnly);
+            return new(null, offset == 0 ? FileLayoutMiss.NoNames : FileLayoutMiss.DosOnly) { LogicalSize = size };
         }
         Require(information.Start != 0, reference, "missing ExtraInfoOffset: names have no USN");
-        return new(new FileLinksAnswer(names, information.Usn));
+        return new(new FileLinksAnswer(names, information.Usn)) { LogicalSize = size };
     }
 
     readonly record struct FileInformation(int Start, int End, long Usn);
@@ -147,6 +152,55 @@ sealed class MftFileLayout(SafeHandle handle)
             offset += next;
         }
         return names;
+    }
+
+    static long? ReadSize(ReadOnlySpan<byte> file, int nameOffset, FileInformation information,
+        ulong reference, ulong returned, CancellationToken cancellationToken)
+    {
+        const uint dataAttribute = 0x80;
+        var isDirectory = (BinaryPrimitives.ReadUInt32LittleEndian(file[12..]) & (uint)FileAttributes.Directory) != 0;
+        var offset = BinaryPrimitives.ReadInt32LittleEndian(file[28..]);
+        long? size = null;
+        while (offset != 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Require(offset >= FileHeader && offset <= file.Length - StreamHeader, reference, "stream header outside file entry", returned);
+            // The validated name chain and the stream chain both advance through the buffer.
+            while (nameOffset != 0 && nameOffset <= offset)
+            {
+                var name = file[nameOffset..];
+                var nameLength = BinaryPrimitives.ReadInt32LittleEndian(name[16..]);
+                Require(nameOffset + NameHeader + nameLength <= offset, reference, "stream overlaps a name", returned);
+                var nextName = BinaryPrimitives.ReadInt32LittleEndian(name);
+                nameOffset = nextName == 0 ? 0 : nameOffset + nextName;
+            }
+            Require(offset >= information.End || offset + StreamHeader <= information.Start,
+                reference, "stream overlaps extra information", returned);
+            Require(nameOffset == 0 || offset + StreamHeader <= nameOffset, reference, "stream overlaps a name", returned);
+
+            var stream = file[offset..];
+            var length = BinaryPrimitives.ReadInt32LittleEndian(stream[44..]);
+            Require(length >= 0 && length % 2 == 0, reference, "invalid UTF-16 StreamIdentifierLength", returned);
+            Require(length <= stream.Length - StreamHeader, reference, "truncated stream identifier", returned);
+            var end = offset + StreamHeader + length;
+            Require(offset >= information.End || end <= information.Start, reference, "stream overlaps extra information", returned);
+            Require(nameOffset == 0 || end <= nameOffset, reference, "stream overlaps a name", returned);
+
+            if (length == 0 && BinaryPrimitives.ReadUInt32LittleEndian(stream[36..]) == dataAttribute)
+            {
+                Require(size is null, reference, "duplicate unnamed data stream", returned);
+                size = BinaryPrimitives.ReadInt64LittleEndian(stream[24..]);
+                Require(size >= 0, reference, "negative EndOfFile for unnamed data stream", returned);
+            }
+            var next = BinaryPrimitives.ReadInt32LittleEndian(stream[4..]);
+            if (next == 0)
+            {
+                break;
+            }
+            Require(next >= StreamHeader + length && next <= stream.Length - StreamHeader, reference, "invalid NextStreamOffset", returned);
+            offset += next;
+        }
+        return isDirectory ? null : size;
     }
 
     static void Require(bool valid, ulong reference, string rule, ulong? returned = null)
