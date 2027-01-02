@@ -866,7 +866,7 @@ jobs:
           set -euo pipefail
           eol=$(git check-attr eol -- TEST-REPORT.md)
           if [ "$eol" != 'TEST-REPORT.md: eol: lf' ]; then
-            echo "TEST-REPORT.md must have eol=lf in .gitattributes so publish-report can read its timestamp on Linux (got: $eol)." >&2
+            echo "TEST-REPORT.md must have eol=lf in .gitattributes so publish-report can read its timestamp on every runner (got: $eol)." >&2
             exit 1
           fi
 
@@ -879,7 +879,7 @@ jobs:
       (needs.windows-coverage.result == 'success' || needs.windows-coverage.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off') || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 10
     env:
       # Windows Python otherwise reads and writes text in the machine's code page.
@@ -959,7 +959,7 @@ jobs:
   nightly-alert:
     needs: [windows-coverage, windows-debug, linux-coverage, coverage-floor, docs, linux-package, publish-report]
     if: always() && github.event_name == 'schedule' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 5
     env:
       # Windows Python otherwise reads and writes text in the machine's code page.

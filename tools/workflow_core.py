@@ -164,19 +164,22 @@ def check_timings(checks, core):
     )
 
 
-# The cheap gate jobs that either operating system takes.
-LIGHT_JOBS = ("docs", "report-guard", "coverage-floor")
-# Portable too, but they run only on main, so no Windows run can prove them before a merge.
-LINUX_HELD_JOBS = ("publish-report", "nightly-alert")
+LIGHT_JOBS = (
+    "docs",
+    "report-guard",
+    "coverage-floor",
+    "publish-report",
+    "nightly-alert",
+)
 
 
 def check_portable_jobs(checks, jobs):
     """Every step runs in Bash, and Python is the one the host step found, never a system's spelling."""
-    labelled = [(name, "platform-agnostic-light") for name in LIGHT_JOBS]
-    labelled += [(name, "ubuntu-latest") for name in LINUX_HELD_JOBS]
-    for job_name, runner_label in labelled:
+    for job_name in LIGHT_JOBS:
         job = jobs[job_name]
-        checks.equal(runner_label, job.get("runs-on"), f"{job_name} runner label")
+        checks.equal(
+            "platform-agnostic-light", job.get("runs-on"), f"{job_name} runner label"
+        )
         uses_python = False
         for item in job["steps"]:
             if "run" not in item:

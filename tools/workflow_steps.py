@@ -274,7 +274,7 @@ def check_macos_alert(checks, alert):
         alert.get("if"),
         "macOS alert condition",
     )
-    equal("ubuntu-latest", alert.get("runs-on"), "macOS alert runner label")
+    equal("platform-agnostic-light", alert.get("runs-on"), "macOS alert runner label")
     equal(
         'bash scripts/run-tests-core.sh --host-environment >> "$GITHUB_ENV"',
         command(step(alert, "Select the host Python")),

@@ -303,14 +303,10 @@ class WorkflowTests(unittest.TestCase):
                 self.assert_rejected(mutated, "always()")
 
     def test_each_portable_job_keeps_its_runner_label(self):
-        labels = [(name, "ubuntu-latest") for name in workflow_core.LIGHT_JOBS]
-        labels += [
-            (name, "platform-agnostic-light") for name in workflow_core.LINUX_HELD_JOBS
-        ]
-        for job_name, wrong_label in labels:
+        for job_name in workflow_core.LIGHT_JOBS:
             with self.subTest(job_name=job_name):
                 mutated = self.mutated_workflow()
-                mutated["jobs"][job_name]["runs-on"] = wrong_label
+                mutated["jobs"][job_name]["runs-on"] = "ubuntu-latest"
                 self.assert_rejected(mutated, f"{job_name} runner label")
 
     def test_the_portable_jobs_stay_portable(self):
@@ -376,7 +372,7 @@ class WorkflowTests(unittest.TestCase):
             ("macOS alert needs", lambda jobs: jobs["macos-alert"].pop("needs")),
             (
                 "macOS alert runner label",
-                lambda jobs: jobs["macos-alert"].update({"runs-on": "macos-latest"}),
+                lambda jobs: jobs["macos-alert"].update({"runs-on": "ubuntu-latest"}),
             ),
             (
                 "macOS alert command",

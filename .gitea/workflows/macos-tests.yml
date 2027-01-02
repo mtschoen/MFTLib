@@ -37,7 +37,7 @@ jobs:
   macos-alert:
     needs: [test-macos]
     if: always() && github.event_name == 'schedule' && vars.MACOS_CI == 'on' && vars.NIGHTLY_CI != 'off' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: platform-agnostic-light
     timeout-minutes: 5
     env:
       # Windows Python otherwise reads and writes text in the machine's code page.
