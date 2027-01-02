@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Text;
 using MFTLib.Index;
 
 namespace MFTLib;
@@ -20,8 +19,8 @@ static partial class BrokerProtocol
 
     public static void WriteEntry(IBufferWriter<byte> writer, UsnJournalEntry entry)
     {
-        var nameBytes = Encoding.Unicode.GetBytes(entry.FileName);
-        var span = writer.GetSpan(8 + 8 + 2 + 8 + 8 + 4 + 4 + 4 + nameBytes.Length);
+        const int fixedFieldsBytes = 8 + 8 + 2 + 8 + 8 + 4 + 4;
+        var span = writer.GetSpan(fixedFieldsBytes);
         var offset = 0;
         BinaryPrimitives.WriteUInt64LittleEndian(span[offset..], entry.RecordNumber);
         offset += 8;
@@ -37,11 +36,8 @@ static partial class BrokerProtocol
         offset += 4;
         BinaryPrimitives.WriteUInt32LittleEndian(span[offset..], (uint)entry.FileAttributes);
         offset += 4;
-        BinaryPrimitives.WriteInt32LittleEndian(span[offset..], nameBytes.Length);
-        offset += 4;
-        nameBytes.CopyTo(span[offset..]);
-        offset += nameBytes.Length;
         writer.Advance(offset);
+        WriteUtf16Units(writer, entry.FileName);
     }
 
     public static UsnJournalEntry ReadEntry(ReadOnlySpan<byte> span, out int consumed)
@@ -68,7 +64,12 @@ static partial class BrokerProtocol
         offset += 4;
         var nameLength = BinaryPrimitives.ReadInt32LittleEndian(span[offset..]);
         offset += 4;
-        var fileName = Encoding.Unicode.GetString(span.Slice(offset, nameLength));
+        if (nameLength < 0 || nameLength > span.Length - offset)
+        {
+            throw new InvalidDataException($"Broker journal entry declares a {nameLength}-byte name");
+        }
+
+        var fileName = ReadUtf16Units(span.Slice(offset, nameLength), "Broker journal entry name");
         offset += nameLength;
         consumed = offset;
         return new UsnJournalEntry(new UsnJournalEntryOptions

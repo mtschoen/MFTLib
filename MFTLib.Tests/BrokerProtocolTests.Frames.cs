@@ -40,6 +40,103 @@ public partial class BrokerProtocolTests
     }
 
     [TestMethod]
+    [DataRow("entry", (ushort)0xD800, ".txt")]
+    [DataRow("", (ushort)0xDC00, "entry.txt")]
+    public void JournalEntry_UnpairedSurrogate_RoundTripsWithoutReplacement(
+        string prefix, ushort expectedCodeUnit, string suffix)
+    {
+        var fileName = $"{prefix}{(char)expectedCodeUnit}{suffix}";
+        var surrogateIndex = prefix.Length;
+        var entry = new UsnJournalEntry(new UsnJournalEntryOptions
+        {
+            RecordNumber = 42,
+            ParentRecordNumber = 7,
+            SequenceNumber = 169,
+            Usn = 123456,
+            TimestampUtc = new DateTime(2026, 6, 20, 1, 2, 3, DateTimeKind.Utc),
+            Reason = UsnReason.FileCreate | UsnReason.Close,
+            FileAttributes = FileAttributes.Archive,
+            FileName = fileName
+        });
+
+        var buffer = new ArrayBufferWriter<byte>();
+        BrokerProtocol.WriteEntry(buffer, entry);
+
+        var nameOffset = EntryFixedBytes + surrogateIndex * sizeof(char);
+        var wireBytes = buffer.WrittenSpan;
+        Assert.AreEqual((byte)(expectedCodeUnit & 0xFF), wireBytes[nameOffset]);
+        Assert.AreEqual((byte)(expectedCodeUnit >> 8), wireBytes[nameOffset + 1]);
+
+        var read = BrokerProtocol.ReadEntry(wireBytes, out var consumed);
+        Assert.AreEqual(buffer.WrittenCount, consumed);
+        Assert.AreEqual(fileName, read.FileName);
+        Assert.AreEqual((char)expectedCodeUnit, read.FileName[surrogateIndex]);
+    }
+
+    [TestMethod]
+    public void ReadEntry_OddNameByteCount_ThrowsInvalidDataException()
+    {
+        var entry = new UsnJournalEntry(new UsnJournalEntryOptions
+        {
+            RecordNumber = 1,
+            ParentRecordNumber = 5,
+            Usn = 10,
+            TimestampUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Reason = UsnReason.FileCreate,
+            FileAttributes = FileAttributes.Normal,
+            FileName = "a"
+        });
+
+        var buffer = new ArrayBufferWriter<byte>();
+        BrokerProtocol.WriteEntry(buffer, entry);
+        var bytes = buffer.WrittenSpan.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(EntryFixedBytes - 4), 3);
+        Array.Resize(ref bytes, bytes.Length + 1);
+
+        var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadEntry(bytes, out _));
+        Assert.Contains("odd UTF-16 byte count", exception.Message);
+    }
+
+    [TestMethod]
+    public void JournalBatchFrame_UnpairedSurrogate_RoundTripsWithoutReplacement()
+    {
+        const string highSurrogateName = "entry\uD800.txt";
+        const string lowSurrogateName = "\uDC00entry.txt";
+        var timestamp = new DateTime(2026, 6, 20, 1, 2, 3, DateTimeKind.Utc);
+        var entries = new[]
+        {
+            new UsnJournalEntry(new UsnJournalEntryOptions
+            {
+                RecordNumber = 1,
+                ParentRecordNumber = 5,
+                Usn = 10,
+                TimestampUtc = timestamp,
+                Reason = UsnReason.FileCreate,
+                FileAttributes = FileAttributes.Normal,
+                FileName = highSurrogateName
+            }),
+            new UsnJournalEntry(new UsnJournalEntryOptions
+            {
+                RecordNumber = 2,
+                ParentRecordNumber = 5,
+                Usn = 20,
+                TimestampUtc = timestamp,
+                Reason = UsnReason.FileCreate,
+                FileAttributes = FileAttributes.Normal,
+                FileName = lowSurrogateName
+            })
+        };
+
+        var frame = RoundTrip(new JournalBatchFrame(new UsnJournalCursor(99UL, 20L), entries));
+
+        Assert.HasCount(2, frame.Entries);
+        Assert.AreEqual(highSurrogateName, frame.Entries[0].FileName);
+        Assert.AreEqual(0xD800, frame.Entries[0].FileName[5]);
+        Assert.AreEqual(lowSurrogateName, frame.Entries[1].FileName);
+        Assert.AreEqual(0xDC00, frame.Entries[1].FileName[0]);
+    }
+
+    [TestMethod]
     public void OpenChannelFrame_RoundTrips_RequestIdVolumeAndPipeName()
     {
         var frame = RoundTrip(new OpenChannelFrame(0xDEADBEEF, 'C', "mftlib-drive-C-1"));

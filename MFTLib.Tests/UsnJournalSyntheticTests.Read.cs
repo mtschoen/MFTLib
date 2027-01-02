@@ -40,6 +40,27 @@ public partial class UsnJournalSyntheticTests
     }
 
     [TestMethod]
+    public void ReadUsnJournal_UnpairedSurrogateFileName_PreservesRawUtf16CodeUnits()
+    {
+        UseFakeHandle();
+        const string highSurrogateName = "entry\uD800.txt";
+        const string lowSurrogateName = "\uDC00entry.txt";
+        QueueSuccess(UsnReadBuffers.Build(2000,
+            (100, 5, 1000, 0x00000100u, highSurrogateName),
+            (200, 5, 1500, 0x00000100u, lowSurrogateName)));
+        QueueSuccess(UsnReadBuffers.Build(2000));
+
+        using var volume = MftVolume.Open('C');
+        var (entries, _) = volume.Journal.ReadUsnJournalBounded(Cursor, 0);
+
+        Assert.HasCount(2, entries);
+        Assert.AreEqual(highSurrogateName, entries[0].FileName);
+        Assert.AreEqual(0xD800, entries[0].FileName[5]);
+        Assert.AreEqual(lowSurrogateName, entries[1].FileName);
+        Assert.AreEqual(0xDC00, entries[1].FileName[0]);
+    }
+
+    [TestMethod]
     [DataRow(-1L)]
     [DataRow(2_650_467_744_000_000_000L)]
     public void ReadUsnJournal_UnrepresentableTimestamp_ReadsAsMinValue(long fileTime)

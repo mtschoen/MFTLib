@@ -1,4 +1,4 @@
-using System.Text;
+using System.Runtime.InteropServices;
 
 namespace MFTLib.Tests.TestSupport;
 
@@ -23,7 +23,7 @@ static class UsnReadBuffers
 
     internal static void WriteRecord(BinaryWriter w, ulong rec, ulong parent, long usn, uint reason, string name)
     {
-        var nameBytes = Encoding.Unicode.GetBytes(name);
+        var nameBytes = MemoryMarshal.AsBytes(name.AsSpan());
         const int fixedLen = 60; // USN_RECORD_V2 header up to FileName[]
         var recordLen = (fixedLen + nameBytes.Length + 7) & ~7; // 8-byte align
         w.Write((uint)recordLen); // RecordLength

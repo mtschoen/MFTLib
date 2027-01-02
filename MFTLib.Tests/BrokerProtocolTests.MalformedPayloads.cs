@@ -217,6 +217,19 @@ public partial class BrokerProtocolTests
     }
 
     [TestMethod]
+    public void ReadFrame_JournalEntryWithOddNameLength_ThrowsInvalidDataException()
+    {
+        var frame = BatchFrameWithOneEntry("a");
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(NameLengthOffset), 3);
+        var declaredLength = BinaryPrimitives.ReadInt32LittleEndian(frame);
+        BinaryPrimitives.WriteInt32LittleEndian(frame, declaredLength + 1);
+        Array.Resize(ref frame, frame.Length + 1);
+
+        var exception = Assert.ThrowsExactly<InvalidDataException>(() => BrokerProtocol.ReadFrame(frame, out _));
+        Assert.Contains("odd UTF-16 byte count", exception.Message);
+    }
+
+    [TestMethod]
     [DataRow(2, "46 bytes needed, 0 left")]
     [DataRow(-1, "declares -1 items")]
     [DataRow(int.MaxValue, "declares 2147483647 items")]

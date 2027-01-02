@@ -26,6 +26,25 @@ static partial class BrokerProtocol
     /// <summary>The payload bytes one inline content answer with <paramref name="contentLength" /> content bytes takes.</summary>
     internal static int InlineContentAnswerBytes(int contentLength) => InlineContentAnswerFixedBytes + contentLength;
 
+    static void WriteUtf16Units(IBufferWriter<byte> writer, string value)
+    {
+        var nameBytes = MemoryMarshal.AsBytes(value.AsSpan());
+        var span = writer.GetSpan(4 + nameBytes.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(span, nameBytes.Length);
+        nameBytes.CopyTo(span[4..]);
+        writer.Advance(4 + nameBytes.Length);
+    }
+
+    static string ReadUtf16Units(ReadOnlySpan<byte> bytes, string fieldName)
+    {
+        if ((bytes.Length & 1) != 0)
+        {
+            throw new InvalidDataException($"{fieldName} has an odd UTF-16 byte count.");
+        }
+
+        return new string(MemoryMarshal.Cast<byte, char>(bytes));
+    }
+
     sealed class PayloadWriter
     {
         readonly ArrayBufferWriter<byte> _payload = new();
@@ -89,8 +108,7 @@ static partial class BrokerProtocol
 
         public void Utf16Units(string value)
         {
-            Int32(value.Length * sizeof(char));
-            _payload.Write(MemoryMarshal.AsBytes(value.AsSpan()));
+            WriteUtf16Units(_payload, value);
         }
 
         public PayloadWriter Volume(VolumeKey volume)
@@ -213,13 +231,7 @@ static partial class BrokerProtocol
 
         public string Utf16Units()
         {
-            var bytes = Length();
-            if ((bytes & 1) != 0)
-            {
-                throw new InvalidDataException("Broker link name has an odd UTF-16 byte count.");
-            }
-
-            return new string(MemoryMarshal.Cast<byte, char>(Take(bytes)));
+            return ReadUtf16Units(Take(Length()), "Broker link name");
         }
 
         public VolumeKey Volume()
@@ -312,12 +324,6 @@ static partial class BrokerProtocol
             if (Remaining < EntryFixedBytes)
             {
                 throw Truncated(EntryFixedBytes);
-            }
-
-            var nameLength = BinaryPrimitives.ReadInt32LittleEndian(_payload[(_offset + EntryFixedBytes - 4)..]);
-            if (nameLength < 0 || nameLength > Remaining - EntryFixedBytes)
-            {
-                throw new InvalidDataException($"Broker journal entry declares a {nameLength}-byte name");
             }
 
             var entry = ReadEntry(_payload[_offset..], out var consumed);
