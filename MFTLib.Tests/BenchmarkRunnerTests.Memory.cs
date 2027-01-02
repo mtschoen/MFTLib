@@ -77,11 +77,15 @@ public partial class BenchmarkRunnerTests
             new ScenarioMemoryRequest("exact-search", cache, 1, input), TestContext.CancellationToken);
         var second = await ScenarioMemoryProcess.MeasureAsync(
             new ScenarioMemoryRequest("substring-search", cache, 1, input), TestContext.CancellationToken);
+        var third = await ScenarioMemoryProcess.MeasureAsync(
+            new ScenarioMemoryRequest("dense-substring-search", cache, 1, input), TestContext.CancellationToken);
         Assert.AreNotEqual(Environment.ProcessId, first.ProcessId);
         Assert.AreNotEqual(Environment.ProcessId, second.ProcessId);
-        Assert.IsTrue(first.PeakPrivateBytes > 0 && second.PeakPrivateBytes > 0);
-        Assert.IsTrue(first.PeakWorkingSetBytes > 0 && second.PeakWorkingSetBytes > 0);
+        Assert.AreNotEqual(Environment.ProcessId, third.ProcessId);
+        Assert.IsTrue(first.PeakPrivateBytes > 0 && second.PeakPrivateBytes > 0 && third.PeakPrivateBytes > 0);
+        Assert.IsTrue(first.PeakWorkingSetBytes > 0 && second.PeakWorkingSetBytes > 0 && third.PeakWorkingSetBytes > 0);
         Assert.AreEqual(first.Method, second.Method);
+        Assert.AreEqual(first.Method, third.Method);
         Assert.IsTrue(File.Exists(Path.Combine(cache, "T-0000000000000001.mlix")));
 
         var walkRoot = Directory.CreateDirectory(Path.Combine(_directory, "walk-root")).FullName;

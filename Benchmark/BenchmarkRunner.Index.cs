@@ -7,6 +7,7 @@ namespace Benchmark;
 public partial class BenchmarkRunner
 {
     const string IndexQueryName = "file-0000000001";
+    const string DenseIndexQueryName = "file-";
 
     async Task<int> RunIndexAsync(string[] arguments)
     {
@@ -279,6 +280,8 @@ public partial class BenchmarkRunner
             new ScenarioMemoryRequest("exact-search", directory, iterations, input)).ConfigureAwait(false);
         var substring = await _measureMemory(
             new ScenarioMemoryRequest("substring-search", directory, iterations, input)).ConfigureAwait(false);
+        var denseSubstring = await _measureMemory(
+            new ScenarioMemoryRequest("dense-substring-search", directory, iterations, input)).ConfigureAwait(false);
         ScenarioMemoryResult? pending = null;
         foreach (var line in lines)
         {
@@ -289,7 +292,12 @@ public partial class BenchmarkRunner
                     PrintMemory(pending, log);
                 }
 
-                pending = line == "--- exact-search ---" ? exact : substring;
+                pending = line switch
+                {
+                    "--- exact-search ---" => exact,
+                    "--- substring-search ---" => substring,
+                    _ => denseSubstring
+                };
             }
 
             log(line);
@@ -313,15 +321,20 @@ public partial class BenchmarkRunner
             $"  Name-pool bytes: {header.NamePoolUsed} ({100.0 * header.NamePoolUsed / bytes:F2}% of file)"));
         log($"  Name-pool capacity bytes: {header.NamePoolCapacity}");
         log($"  Query: {IndexQueryName} (median of {iterations} runs)");
-        // Touch the mapped pages and initialize both query paths before collecting warm samples.
+        log($"  Dense query: {DenseIndexQueryName}");
+        // Touch the mapped pages and initialize every query path before collecting warm samples.
         var exactQuery = new SearchQuery(IndexQueryName, NameMatchMode.Exact);
         var substringQuery = new SearchQuery(IndexQueryName);
+        var denseSubstringQuery = new SearchQuery(DenseIndexQueryName);
         index.Search(exactQuery, CancellationToken.None);
         index.Search(substringQuery, CancellationToken.None);
+        index.Search(denseSubstringQuery, CancellationToken.None);
         PrintMultiNameExactMedian(index, iterations, log);
         PrintIndexMedian("exact-search", () => index.Search(exactQuery, CancellationToken.None), iterations, log);
         PrintIndexMedian("substring-search", () => index.Search(substringQuery, CancellationToken.None), iterations,
             log, header.LiveRowCount);
+        PrintIndexMedian("dense-substring-search", () => index.Search(denseSubstringQuery, CancellationToken.None),
+            iterations, log, header.LiveRowCount);
     }
 
     internal void PrintIndexMedian(string label, Func<IReadOnlyList<FileEntry>> query, int iterations,

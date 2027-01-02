@@ -195,6 +195,60 @@ public sealed class PostingSubstringQueryTests
     }
 
     [TestMethod]
+    [DataRow(100, true)]
+    [DataRow(101, false)]
+    public void GatherIfSparse_AtTheSparseLimit_TakesTheExpectedPath(int matchingNames, bool sparse)
+    {
+        using var builder = new SyntheticBlockBuilder(slotCapacity: 1700, namePoolCapacity: 32 * 1024);
+        var root = builder.AddRoot();
+        for (var index = 0; index < matchingNames; index++)
+        {
+            builder.AddRow($"match-{index:D3}.txt", root, RowFlags.InUse, 1, Support.Moment, 0);
+        }
+
+        for (var index = matchingNames; index < 1600; index++)
+        {
+            builder.AddRow($"filler-{index:D4}.txt", root, RowFlags.InUse, 1, Support.Moment, 0);
+        }
+
+        builder.Complete(Support.Moment);
+        var block = builder.OpenForWriting();
+        using var names = new NameQueryMatches(block, new SearchQuery("match-"), TestContext.CancellationToken);
+
+        using var candidates = PostingCandidates.GatherIfSparse(block, names, TestContext.CancellationToken);
+
+        Assert.AreEqual(sparse, candidates is not null);
+        if (sparse)
+        {
+            Assert.AreEqual(matchingNames, candidates!.Count);
+        }
+    }
+
+    [TestMethod]
+    public void GatherIfSparse_WithDenseMatches_DoesNotMaterializeTheirIdentifiers()
+    {
+        const int nameCount = 20_000;
+        using var builder = new SyntheticBlockBuilder(slotCapacity: nameCount + 1, namePoolCapacity: 512 * 1024);
+        var root = builder.AddRoot();
+        for (var index = 0; index < nameCount; index++)
+        {
+            builder.AddRow($"file-{index:D5}.txt", root, RowFlags.InUse, 1, Support.Moment, 0);
+        }
+
+        builder.Complete(Support.Moment);
+        var block = builder.OpenForWriting();
+        using var names = new NameQueryMatches(block, new SearchQuery("file-"), TestContext.CancellationToken);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        using var candidates = PostingCandidates.GatherIfSparse(block, names, TestContext.CancellationToken);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        TestContext.WriteLine($"Dense candidate gathering allocated {allocated} bytes.");
+        Assert.IsNull(candidates);
+        Assert.IsLessThan(16 * 1024L, allocated, "The dense path must count postings directly from the match bitset.");
+    }
+
+    [TestMethod]
     public void GatherIfSparse_WithACorruptBaseList_ThrowsAndNamesTheName()
     {
         using var builder = BuildSparseBlock(out var early, out _);

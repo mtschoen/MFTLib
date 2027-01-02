@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 
 namespace MFTLib.Index;
 
@@ -147,7 +148,6 @@ sealed partial class PostingCandidates : IDisposable
             return null;
         }
 
-        var nameIds = names.MatchedIdentifiers();
         var candidates = new PostingCandidates(block, cancellationToken
 #if QUERY_TEST_INSTRUMENTATION
             , checkpointObserver
@@ -156,14 +156,15 @@ sealed partial class PostingCandidates : IDisposable
         try
         {
             var checkpoint = candidates.BeginVerification();
-            var baseTotal = candidates.BaseTotal(nameIds, ref checkpoint);
-            if ((baseTotal + candidates._deltaCount) * SparseRowDivisor > (long)candidates.RowCount + candidates.LinkRowCount)
+            var rowTotal = (long)candidates.RowCount + candidates.LinkRowCount;
+            var baseTotal = candidates.BaseTotal(names, rowTotal, ref checkpoint);
+            if ((baseTotal + candidates._deltaCount) * SparseRowDivisor > rowTotal)
             {
                 candidates.Dispose();
                 return null;
             }
 
-            candidates.Collect(nameIds, baseTotal, ref checkpoint);
+            candidates.Collect(names.MatchedIdentifiers(), baseTotal, ref checkpoint);
             return candidates;
         }
         catch
@@ -202,6 +203,36 @@ sealed partial class PostingCandidates : IDisposable
             {
                 var (start, end) = BaseRange(offsets, nameId);
                 baseTotal += end - start;
+            }
+        }
+
+        return baseTotal;
+    }
+
+    /// <summary>Totals matched base postings directly from the bitset, returning early once they are dense.</summary>
+    long BaseTotal(NameQueryMatches names, long rowTotal, ref ScanCheckpoint checkpoint)
+    {
+        checkpoint.Check();
+        var offsets = _block.PostingOffsets;
+        var baseTotal = 0L;
+        var words = names.MatchingWords;
+        for (var wordIndex = 0; wordIndex < words.Length; wordIndex++)
+        {
+            var remaining = words[wordIndex];
+            while (remaining != 0)
+            {
+                var nameId = (uint)(wordIndex * 64 + BitOperations.TrailingZeroCount(remaining));
+                if (nameId != 0 && nameId <= _baseNameCount)
+                {
+                    var (start, end) = BaseRange(offsets, nameId);
+                    baseTotal += end - start;
+                    if ((baseTotal + _deltaCount) * SparseRowDivisor > rowTotal)
+                    {
+                        return baseTotal;
+                    }
+                }
+
+                remaining &= remaining - 1;
             }
         }
 

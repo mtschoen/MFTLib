@@ -79,6 +79,8 @@ public partial class BenchmarkRunnerTests
         Assert.Contains("Differing rows vs per-name search: 0", output);
         Assert.Contains("--- exact-search ---", output);
         Assert.Contains("--- substring-search ---", output);
+        Assert.Contains("--- dense-substring-search ---", output);
+        Assert.Contains("Dense query: file-", output);
         Assert.Contains($"Matches: {(rows == 1 ? 0 : 1)}", output);
         Assert.Contains("  Peak private bytes: 100\n  Peak working set: 300\n  Memory measurement: windows-os-peak", output);
         Assert.Contains("  Peak private bytes: 200\n  Peak working set: 300\n  Memory measurement: windows-os-peak", output);
@@ -274,8 +276,10 @@ public partial class BenchmarkRunnerTests
             {
                 ("T", "exact-search", new CacheTag("TEST", 'T').PackedFourCc, 'T', expectedShape),
                 ("T", "substring-search", new CacheTag("TEST", 'T').PackedFourCc, 'T', expectedShape),
+                ("T", "dense-substring-search", new CacheTag("TEST", 'T').PackedFourCc, 'T', expectedShape),
                 ("U", "exact-search", new CacheTag("TEST", 'U').PackedFourCc, 'U', expectedShape),
-                ("U", "substring-search", new CacheTag("TEST", 'U').PackedFourCc, 'U', expectedShape)
+                ("U", "substring-search", new CacheTag("TEST", 'U').PackedFourCc, 'U', expectedShape),
+                ("U", "dense-substring-search", new CacheTag("TEST", 'U').PackedFourCc, 'U', expectedShape)
             },
             requests.Select(request => (
                 request.Index!.Drive,
@@ -414,8 +418,9 @@ public partial class BenchmarkRunnerTests
         var saved = await File.ReadAllTextAsync(path, TestContext.CancellationToken);
         Assert.Contains("--- exact-search ---", saved);
         Assert.Contains("--- substring-search ---", saved);
-        Assert.AreEqual(2, Regex.Count(saved, @"(?m)^  Peak private bytes: [1-9][0-9]*\r?$"));
-        Assert.AreEqual(2, Regex.Count(saved, @"(?m)^  Peak working set: [1-9][0-9]*\r?$"));
+        Assert.Contains("--- dense-substring-search ---", saved);
+        Assert.AreEqual(3, Regex.Count(saved, @"(?m)^  Peak private bytes: [1-9][0-9]*\r?$"));
+        Assert.AreEqual(3, Regex.Count(saved, @"(?m)^  Peak working set: [1-9][0-9]*\r?$"));
         Assert.Contains($"Commit: {BenchmarkRunner.GetBuildCommit()}", saved);
         Assert.Contains($"Report saved to {Path.GetFullPath(path)}", output.ToString());
         Assert.AreEqual(0, await runner.RunAsync(["compare", path, path, "exact-search"]));

@@ -50,7 +50,8 @@ public partial class BenchmarkRunner
         await using var capture = new ScenarioMemoryCapture();
         return request.Scenario switch
         {
-            "exact-search" or "substring-search" => await MeasureIndexMemoryAsync(request, capture).ConfigureAwait(false),
+            "exact-search" or "substring-search" or "dense-substring-search" =>
+                await MeasureIndexMemoryAsync(request, capture).ConfigureAwait(false),
             "native-parse-timings" => await MeasureNativeMemoryAsync(request, capture).ConfigureAwait(false),
             "directory-walk-sequential" or "directory-walk-parallel" =>
                 await MeasureWalkMemoryAsync(request, capture).ConfigureAwait(false),
@@ -64,7 +65,7 @@ public partial class BenchmarkRunner
     internal static async Task<ScenarioMemoryResult> MeasureIndexMemoryAsync(
         ScenarioMemoryRequest request, ScenarioMemoryCapture capture)
     {
-        if (request.Scenario is not ("exact-search" or "substring-search") || request.Rows != 0)
+        if (request.Scenario is not ("exact-search" or "substring-search" or "dense-substring-search") || request.Rows != 0)
         {
             throw new ArgumentException($"Invalid index memory scenario '{request.Scenario}'.");
         }
@@ -100,9 +101,12 @@ public partial class BenchmarkRunner
             throw new InvalidOperationException($"Root {input.Drive}: unavailable or replaced during memory measurement.");
         }
 
-        var query = request.Scenario == "exact-search"
-            ? new SearchQuery(IndexQueryName, NameMatchMode.Exact)
-            : new SearchQuery(IndexQueryName);
+        var query = request.Scenario switch
+        {
+            "exact-search" => new SearchQuery(IndexQueryName, NameMatchMode.Exact),
+            "dense-substring-search" => new SearchQuery(DenseIndexQueryName),
+            _ => new SearchQuery(IndexQueryName)
+        };
         for (long iteration = 0; iteration <= request.Iterations; iteration++)
         {
             var matches = index.Search(query, CancellationToken.None);

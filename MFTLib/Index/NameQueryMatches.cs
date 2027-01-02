@@ -74,10 +74,14 @@ sealed class NameQueryMatches : IDisposable
     /// <summary>Whether a bitset pass matched identifier zero, the unnamed rows, which the posting regions do not list.</summary>
     internal bool MatchesUnnamed => _matchingNames is { } bits && (bits[0] & 1) != 0;
 
+    /// <summary>The match bitset, including identifier zero. Only a bitset pass (not <see cref="IsExactCandidates" />) has it.</summary>
+    internal ReadOnlySpan<ulong> MatchingWords =>
+        _matchingNames.AsSpan(0, checked((int)(((ulong)_entryCount + 64) / 64)));
+
     /// <summary>The nonzero identifiers a bitset pass matched, ascending. Only a bitset pass (not <see cref="IsExactCandidates" />) has them.</summary>
     internal uint[] MatchedIdentifiers()
     {
-        var words = _matchingNames.AsSpan(0, checked((int)(((ulong)_entryCount + 64) / 64)));
+        var words = MatchingWords;
         var count = 0;
         foreach (var word in words)
         {
